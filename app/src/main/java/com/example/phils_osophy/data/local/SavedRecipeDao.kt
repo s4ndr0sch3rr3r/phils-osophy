@@ -46,14 +46,16 @@ interface SavedRecipeDao {
             "finishedAtEpochMillis = CASE " +
             "WHEN :status = 'FINISHED' THEN COALESCE(" +
             "finishedAtEpochMillis, CAST(strftime('%s', 'now') AS INTEGER) * 1000) " +
-            "ELSE NULL END " +
+            "ELSE NULL END, " +
+            "updatedAtEpochMillis = CAST(strftime('%s', 'now') AS INTEGER) * 1000 " +
             "WHERE `key` = :recipeKey"
     )
     suspend fun updateStatus(recipeKey: String, status: String)
 
     @Query(
         "UPDATE saved_recipes " +
-            "SET isFavorite = :isFavorite " +
+            "SET isFavorite = :isFavorite, " +
+            "updatedAtEpochMillis = CAST(strftime('%s', 'now') AS INTEGER) * 1000 " +
             "WHERE `key` = :recipeKey"
     )
     suspend fun updateFavorite(recipeKey: String, isFavorite: Boolean)
@@ -64,7 +66,8 @@ interface SavedRecipeDao {
             "prepTimeMinutes = :prepTimeMinutes, " +
             "totalTimeMinutes = :totalTimeMinutes, " +
             "ingredients = :ingredients, " +
-            "cookingSteps = :cookingSteps " +
+            "cookingSteps = :cookingSteps, " +
+            "updatedAtEpochMillis = CAST(strftime('%s', 'now') AS INTEGER) * 1000 " +
             "WHERE `key` = :recipeKey"
     )
     suspend fun updateDetails(
