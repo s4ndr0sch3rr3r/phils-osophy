@@ -25,7 +25,9 @@ data class SavedBookEntity(
     @ColumnInfo(defaultValue = "0")
     val userRating: Int = 0,
     @ColumnInfo(defaultValue = "''")
-    val note: String = ""
+    val note: String = "",
+    @ColumnInfo(defaultValue = "0")
+    val updatedAtEpochMillis: Long = addedAtEpochMillis
 )
 
 enum class BookStatus {
@@ -47,7 +49,8 @@ fun BookDto.toSavedBookEntity(
     addedAtEpochMillis: Long = System.currentTimeMillis(),
     isFavorite: Boolean = false,
     userRating: Int = 0,
-    note: String = ""
+    note: String = "",
+    updatedAtEpochMillis: Long = addedAtEpochMillis
 ): SavedBookEntity {
     val isFinished = status == BookStatus.FINISHED
 
@@ -68,6 +71,7 @@ fun BookDto.toSavedBookEntity(
             null
         },
         userRating = userRating.coerceIn(0, 10),
-        note = note.trim()
+        note = note.trim(),
+        updatedAtEpochMillis = updatedAtEpochMillis
     )
 }

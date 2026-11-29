@@ -71,12 +71,32 @@ import com.example.phils_osophy.data.remote.RawgClient
 import com.example.phils_osophy.data.remote.RawgGameDetailsDto
 import com.example.phils_osophy.data.remote.RawgGameSummaryDto
 import com.example.phils_osophy.ui.components.FavoriteIcon
+import com.example.phils_osophy.ui.components.LibrarySortMenu
+import com.example.phils_osophy.ui.components.LibrarySortOption
+import com.example.phils_osophy.ui.components.rememberLibrarySortSelection
 import com.example.phils_osophy.ui.util.formatStoredDate
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 import java.util.Locale
 
 private val FinishedGreen = Color(0xFF2E7D32)
+
+private val GameSortOptions = listOf(
+    LibrarySortOption("added_desc", "Date added · newest"),
+    LibrarySortOption("added_asc", "Date added · oldest"),
+    LibrarySortOption("updated_desc", "Updated · newest"),
+    LibrarySortOption("updated_asc", "Updated · oldest"),
+    LibrarySortOption("finished_desc", "Finished · newest"),
+    LibrarySortOption("finished_asc", "Finished · oldest"),
+    LibrarySortOption("name_asc", "Name · A–Z"),
+    LibrarySortOption("name_desc", "Name · Z–A"),
+    LibrarySortOption("rating_desc", "Your rating · highest"),
+    LibrarySortOption("rating_asc", "Your rating · lowest"),
+    LibrarySortOption("hours_desc", "Hours played · highest"),
+    LibrarySortOption("hours_asc", "Hours played · lowest"),
+    LibrarySortOption("players_desc", "Player count · highest"),
+    LibrarySortOption("favorites", "Favorites first")
+)
 private val UnfinishedGrey = Color(0xFF9E9E9E)
 private val HoursPattern = Regex(
     pattern = """^\s*(\d+):([0-5]\d)h?\s*$""",
@@ -101,6 +121,10 @@ fun GameLibraryScreen(
     onBackClick: () -> Unit
 ) {
     var query by remember { mutableStateOf("") }
+    var sortKey by rememberLibrarySortSelection(
+        preferenceKey = "games",
+        defaultKey = "added_desc"
+    )
     var searchedQuery by remember { mutableStateOf<String?>(null) }
     var searchResults by remember {
         mutableStateOf<List<GameSearchResult>>(emptyList())
@@ -241,11 +265,12 @@ fun GameLibraryScreen(
 
     BackHandler(onBack = onBackClick)
 
-    val visibleGames = remember(games, showFavoritesOnly) {
+    val visibleGames = sortGames(
         games.filter { game ->
             !showFavoritesOnly || game.isFavorite
-        }
-    }
+        },
+        sortKey
+    )
     val savedGameNames = remember(games) {
         games.map { game ->
             game.name.trim().lowercase(Locale.ROOT)
@@ -300,6 +325,17 @@ fun GameLibraryScreen(
                     inactiveColor = MaterialTheme.colorScheme.onSurface
                 )
             }
+        }
+
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.End
+        ) {
+            LibrarySortMenu(
+                selectedKey = sortKey,
+                options = GameSortOptions,
+                onSelected = { sortKey = it }
+            )
         }
 
         Spacer(modifier = Modifier.height(16.dp))
@@ -1294,3 +1330,62 @@ private fun formatGameReleaseDate(value: String): String =
         LocalDate.parse(value)
             .format(GameReleaseDateFormatter)
     }.getOrDefault(value)
+
+
+private fun sortGames(
+    games: List<SavedGameEntity>,
+    sortKey: String
+): List<SavedGameEntity> = when (sortKey) {
+    "added_asc" -> games.sortedWith(
+        compareBy<SavedGameEntity> { it.addedAtEpochMillis }
+            .thenBy { it.name.lowercase() }
+    )
+    "updated_desc" -> games.sortedWith(
+        compareByDescending<SavedGameEntity> { it.updatedAtEpochMillis }
+            .thenBy { it.name.lowercase() }
+    )
+    "updated_asc" -> games.sortedWith(
+        compareBy<SavedGameEntity> { it.updatedAtEpochMillis }
+            .thenBy { it.name.lowercase() }
+    )
+    "finished_desc" -> games.sortedWith(
+        compareByDescending<SavedGameEntity> {
+            it.finishedAtEpochMillis ?: Long.MIN_VALUE
+        }.thenBy { it.name.lowercase() }
+    )
+    "finished_asc" -> games.sortedWith(
+        compareBy<SavedGameEntity> {
+            it.finishedAtEpochMillis ?: Long.MAX_VALUE
+        }.thenBy { it.name.lowercase() }
+    )
+    "name_asc" -> games.sortedBy { it.name.lowercase() }
+    "name_desc" -> games.sortedByDescending { it.name.lowercase() }
+    "rating_desc" -> games.sortedWith(
+        compareByDescending<SavedGameEntity> { it.userRating }
+            .thenBy { it.name.lowercase() }
+    )
+    "rating_asc" -> games.sortedWith(
+        compareBy<SavedGameEntity> { it.userRating }
+            .thenBy { it.name.lowercase() }
+    )
+    "hours_desc" -> games.sortedWith(
+        compareByDescending<SavedGameEntity> { it.hoursPlayedMinutes }
+            .thenBy { it.name.lowercase() }
+    )
+    "hours_asc" -> games.sortedWith(
+        compareBy<SavedGameEntity> { it.hoursPlayedMinutes }
+            .thenBy { it.name.lowercase() }
+    )
+    "players_desc" -> games.sortedWith(
+        compareByDescending<SavedGameEntity> { it.playerCount }
+            .thenBy { it.name.lowercase() }
+    )
+    "favorites" -> games.sortedWith(
+        compareByDescending<SavedGameEntity> { it.isFavorite }
+            .thenByDescending { it.addedAtEpochMillis }
+    )
+    else -> games.sortedWith(
+        compareByDescending<SavedGameEntity> { it.addedAtEpochMillis }
+            .thenBy { it.name.lowercase() }
+    )
+}

@@ -45,7 +45,12 @@ interface SavedSeriesDao {
 
     @Query(
         "UPDATE saved_series " +
-            "SET status = :status " +
+            "SET status = :status, " +
+            "finishedAtEpochMillis = CASE " +
+            "WHEN :status = 'FINISHED' THEN COALESCE(" +
+            "finishedAtEpochMillis, CAST(strftime('%s', 'now') AS INTEGER) * 1000) " +
+            "ELSE NULL END, " +
+            "updatedAtEpochMillis = CAST(strftime('%s', 'now') AS INTEGER) * 1000 " +
             "WHERE id = :seriesId"
     )
     suspend fun updateStatus(
@@ -55,7 +60,8 @@ interface SavedSeriesDao {
 
     @Query(
         "UPDATE saved_series " +
-            "SET isFavorite = :isFavorite " +
+            "SET isFavorite = :isFavorite, " +
+            "updatedAtEpochMillis = CAST(strftime('%s', 'now') AS INTEGER) * 1000 " +
             "WHERE id = :seriesId"
     )
     suspend fun updateFavorite(
@@ -64,19 +70,29 @@ interface SavedSeriesDao {
     )
 
     @Query(
-        "UPDATE saved_series SET userRating = :userRating WHERE id = :seriesId"
+        "UPDATE saved_series SET userRating = :userRating, " +
+            "updatedAtEpochMillis = CAST(strftime('%s', 'now') AS INTEGER) * 1000 " +
+            "WHERE id = :seriesId"
     )
     suspend fun updateRating(seriesId: Int, userRating: Int)
 
     @Query(
         "UPDATE saved_series " +
-            "SET note = :note " +
+            "SET note = :note, " +
+            "updatedAtEpochMillis = CAST(strftime('%s', 'now') AS INTEGER) * 1000 " +
             "WHERE id = :seriesId"
     )
     suspend fun updateNote(
         seriesId: Int,
         note: String
     )
+
+    @Query(
+        "UPDATE saved_series SET " +
+            "updatedAtEpochMillis = CAST(strftime('%s', 'now') AS INTEGER) * 1000 " +
+            "WHERE id = :seriesId"
+    )
+    suspend fun touch(seriesId: Int)
 
     @Query("DELETE FROM saved_series WHERE id = :seriesId")
     suspend fun deleteById(seriesId: Int)

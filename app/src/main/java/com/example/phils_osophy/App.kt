@@ -373,6 +373,7 @@ fun App() {
                     finishedSeries = finishedSeries,
                     toWatchSeries = toWatchSeries,
                     stoppedSeries = stoppedSeries,
+                    watchedEpisodes = allWatchedEpisodes,
                     onAddSeries = { series, status ->
                         coroutineScope.launch {
                             savedSeriesDao.insert(
@@ -458,12 +459,14 @@ fun App() {
                                             episodeNumber = episodeNumber
                                         )
                                     )
+                                    savedSeriesDao.touch(selectedSeries.id)
                                 } else {
                                     watchedEpisodeDao.markUnwatched(
                                         seriesId = selectedSeries.id,
                                         seasonNumber = seasonNumber,
                                         episodeNumber = episodeNumber
                                     )
+                                    savedSeriesDao.touch(selectedSeries.id)
                                 }
                             }
                         }
@@ -513,12 +516,14 @@ fun App() {
                                             episodeNumber = episodeNumber
                                         )
                                     )
+                                    savedSeriesDao.touch(selectedSeries.id)
                                 } else {
                                     watchedEpisodeDao.markUnwatched(
                                         seriesId = selectedSeries.id,
                                         seasonNumber = seasonNumber,
                                         episodeNumber = episodeNumber
                                     )
+                                    savedSeriesDao.touch(selectedSeries.id)
                                 }
                             }
                         }
@@ -563,7 +568,12 @@ fun App() {
                                     name = name,
                                     hoursPlayedMinutes = hoursPlayedMinutes,
                                     playerCount = playerCount,
-                                    isFinished = isFinished
+                                    isFinished = isFinished,
+                                    finishedAtEpochMillis = if (isFinished) {
+                                        System.currentTimeMillis()
+                                    } else {
+                                        null
+                                    }
                                 )
                             )
                         }

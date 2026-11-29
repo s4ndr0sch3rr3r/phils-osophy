@@ -50,7 +50,8 @@ interface SavedBookDao {
         "UPDATE saved_books " +
             "SET status = :status, " +
             "readingProgressPercent = :readingProgressPercent, " +
-            "finishedAtEpochMillis = :finishedAtEpochMillis " +
+            "finishedAtEpochMillis = :finishedAtEpochMillis, " +
+            "updatedAtEpochMillis = CAST(strftime('%s', 'now') AS INTEGER) * 1000 " +
             "WHERE `key` = :bookKey"
     )
     suspend fun updateReadingState(
@@ -62,7 +63,8 @@ interface SavedBookDao {
 
     @Query(
         "UPDATE saved_books " +
-            "SET isFavorite = :isFavorite " +
+            "SET isFavorite = :isFavorite, " +
+            "updatedAtEpochMillis = CAST(strftime('%s', 'now') AS INTEGER) * 1000 " +
             "WHERE `key` = :bookKey"
     )
     suspend fun updateFavorite(
@@ -71,13 +73,16 @@ interface SavedBookDao {
     )
 
     @Query(
-        "UPDATE saved_books SET userRating = :userRating WHERE `key` = :bookKey"
+        "UPDATE saved_books SET userRating = :userRating, " +
+            "updatedAtEpochMillis = CAST(strftime('%s', 'now') AS INTEGER) * 1000 " +
+            "WHERE `key` = :bookKey"
     )
     suspend fun updateRating(bookKey: String, userRating: Int)
 
     @Query(
         "UPDATE saved_books " +
-            "SET note = :note " +
+            "SET note = :note, " +
+            "updatedAtEpochMillis = CAST(strftime('%s', 'now') AS INTEGER) * 1000 " +
             "WHERE `key` = :bookKey"
     )
     suspend fun updateNote(

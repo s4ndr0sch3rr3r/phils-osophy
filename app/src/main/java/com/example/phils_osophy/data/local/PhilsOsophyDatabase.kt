@@ -7,7 +7,7 @@ import androidx.room.RoomDatabase
 import androidx.room.migration.Migration
 import androidx.sqlite.db.SupportSQLiteDatabase
 
-const val PHILS_OSOPHY_DATABASE_VERSION = 16
+const val PHILS_OSOPHY_DATABASE_VERSION = 17
 
 @Database(
     entities = [
@@ -290,6 +290,60 @@ abstract class PhilsOsophyDatabase : RoomDatabase() {
             }
         }
 
+        private val migration16To17 = object : Migration(16, 17) {
+            override fun migrate(database: SupportSQLiteDatabase) {
+                database.execSQL(
+                    "ALTER TABLE saved_movies ADD COLUMN watchedAtEpochMillis INTEGER"
+                )
+                database.execSQL(
+                    "ALTER TABLE saved_series ADD COLUMN finishedAtEpochMillis INTEGER"
+                )
+                database.execSQL(
+                    "ALTER TABLE saved_games ADD COLUMN finishedAtEpochMillis INTEGER"
+                )
+                database.execSQL(
+                    "ALTER TABLE saved_recipes ADD COLUMN finishedAtEpochMillis INTEGER"
+                )
+                listOf(
+                    "saved_movies",
+                    "saved_series",
+                    "saved_books",
+                    "saved_games",
+                    "saved_recipes"
+                ).forEach { tableName ->
+                    database.execSQL(
+                        "ALTER TABLE $tableName ADD COLUMN updatedAtEpochMillis " +
+                            "INTEGER NOT NULL DEFAULT 0"
+                    )
+                    database.execSQL(
+                        "UPDATE $tableName SET updatedAtEpochMillis = addedAtEpochMillis " +
+                            "WHERE updatedAtEpochMillis = 0"
+                    )
+                }
+
+                database.execSQL(
+                    "UPDATE saved_movies SET watchedAtEpochMillis = " +
+                        "NULLIF(addedAtEpochMillis, 0) " +
+                        "WHERE watchedAtEpochMillis IS NULL"
+                )
+                database.execSQL(
+                    "UPDATE saved_series SET finishedAtEpochMillis = COALESCE(" +
+                        "(SELECT MAX(watchedAtEpochMillis) FROM watched_episodes " +
+                        "WHERE watched_episodes.seriesId = saved_series.id), " +
+                        "NULLIF(addedAtEpochMillis, 0)) " +
+                        "WHERE status = 'FINISHED'"
+                )
+                database.execSQL(
+                    "UPDATE saved_games SET finishedAtEpochMillis = " +
+                        "NULLIF(addedAtEpochMillis, 0) WHERE isFinished = 1"
+                )
+                database.execSQL(
+                    "UPDATE saved_recipes SET finishedAtEpochMillis = " +
+                        "NULLIF(addedAtEpochMillis, 0) WHERE status = 'FINISHED'"
+                )
+            }
+        }
+
         fun getInstance(context: Context): PhilsOsophyDatabase =
             instance ?: synchronized(this) {
                 instance ?: Room.databaseBuilder(
@@ -312,7 +366,8 @@ abstract class PhilsOsophyDatabase : RoomDatabase() {
                         migration12To13,
                         migration13To14,
                         migration14To15,
-                        migration15To16
+                        migration15To16,
+                        migration16To17
                     )
                     .build()
                     .also { database ->

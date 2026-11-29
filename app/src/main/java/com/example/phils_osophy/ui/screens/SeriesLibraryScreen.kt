@@ -60,9 +60,13 @@ import coil3.request.crossfade
 import com.example.phils_osophy.data.local.SavedSeriesEntity
 import com.example.phils_osophy.data.local.SeriesCompletionTracker
 import com.example.phils_osophy.data.local.SeriesStatus
+import com.example.phils_osophy.data.local.WatchedEpisodeEntity
 import com.example.phils_osophy.data.remote.SeriesDto
 import com.example.phils_osophy.data.remote.TmdbClient
 import com.example.phils_osophy.ui.components.FavoriteIcon
+import com.example.phils_osophy.ui.components.LibrarySortMenu
+import com.example.phils_osophy.ui.components.LibrarySortOption
+import com.example.phils_osophy.ui.components.rememberLibrarySortSelection
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 
@@ -71,12 +75,32 @@ private const val TMDB_LIBRARY_POSTER_BASE_URL =
 
 private val LibraryFavoriteColor = Color(0xFFE53935)
 
+private val SeriesSortOptions = listOf(
+    LibrarySortOption("added_desc", "Date added · newest"),
+    LibrarySortOption("added_asc", "Date added · oldest"),
+    LibrarySortOption("updated_desc", "Updated · newest"),
+    LibrarySortOption("updated_asc", "Updated · oldest"),
+    LibrarySortOption("last_watched_desc", "Last watched · newest"),
+    LibrarySortOption("last_watched_asc", "Last watched · oldest"),
+    LibrarySortOption("finished_desc", "Finished · newest"),
+    LibrarySortOption("finished_asc", "Finished · oldest"),
+    LibrarySortOption("release_desc", "First aired · newest"),
+    LibrarySortOption("release_asc", "First aired · oldest"),
+    LibrarySortOption("name_asc", "Name · A–Z"),
+    LibrarySortOption("name_desc", "Name · Z–A"),
+    LibrarySortOption("rating_desc", "Your rating · highest"),
+    LibrarySortOption("rating_asc", "Your rating · lowest"),
+    LibrarySortOption("tmdb_desc", "TMDB rating · highest"),
+    LibrarySortOption("favorites", "Favorites first")
+)
+
 @Composable
 fun SeriesLibraryScreen(
     inProgressSeries: List<SavedSeriesEntity>,
     finishedSeries: List<SavedSeriesEntity>,
     toWatchSeries: List<SavedSeriesEntity>,
     stoppedSeries: List<SavedSeriesEntity>,
+    watchedEpisodes: List<WatchedEpisodeEntity>,
     onAddSeries: (SeriesDto, SeriesStatus) -> Unit,
     onSeriesClick: (Int) -> Unit,
     onFavoriteClick: (seriesId: Int, isFavorite: Boolean) -> Unit,
@@ -85,6 +109,10 @@ fun SeriesLibraryScreen(
     BackHandler(onBack = onBackClick)
 
     var query by remember { mutableStateOf("") }
+    var sortKey by rememberLibrarySortSelection(
+        preferenceKey = "series",
+        defaultKey = "added_desc"
+    )
     var remoteSearchResults by remember {
         mutableStateOf<List<SeriesDto>>(emptyList())
     }
@@ -133,12 +161,23 @@ fun SeriesLibraryScreen(
     val savedSeriesIds = remember(allSavedSeries) {
         allSavedSeries.map { series -> series.id }.toSet()
     }
+    val lastWatchedBySeries = remember(watchedEpisodes) {
+        watchedEpisodes
+            .groupBy { episode -> episode.seriesId }
+            .mapValues { (_, episodes) ->
+                episodes.maxOfOrNull { episode -> episode.watchedAtEpochMillis }
+            }
+    }
     val cleanQuery = query.trim()
     val localSearchResults = if (hasSearched) {
-        allSavedSeries.filter { series ->
-            (!showFavoritesOnly || series.isFavorite) &&
-                series.name.contains(cleanQuery, ignoreCase = true)
-        }
+        sortSeries(
+            allSavedSeries.filter { series ->
+                (!showFavoritesOnly || series.isFavorite) &&
+                    series.name.contains(cleanQuery, ignoreCase = true)
+            },
+            sortKey,
+            lastWatchedBySeries
+        )
     } else {
         emptyList()
     }
@@ -155,9 +194,13 @@ fun SeriesLibraryScreen(
 
     fun filtered(
         series: List<SavedSeriesEntity>
-    ): List<SavedSeriesEntity> = series.filter { savedSeries ->
-        !showFavoritesOnly || savedSeries.isFavorite
-    }
+    ): List<SavedSeriesEntity> = sortSeries(
+        series.filter { savedSeries ->
+            !showFavoritesOnly || savedSeries.isFavorite
+        },
+        sortKey,
+        lastWatchedBySeries
+    )
 
     fun markFinishedEpisodes(
         seriesId: Int,
@@ -239,6 +282,17 @@ fun SeriesLibraryScreen(
                     inactiveColor = MaterialTheme.colorScheme.onSurface
                 )
             }
+        }
+
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.End
+        ) {
+            LibrarySortMenu(
+                selectedKey = sortKey,
+                options = SeriesSortOptions,
+                onSelected = { sortKey = it }
+            )
         }
 
         Spacer(modifier = Modifier.height(16.dp))
@@ -823,4 +877,75 @@ private fun SeriesStatus.libraryDisplayName(): String = when (this) {
     SeriesStatus.FINISHED -> "Séries terminées"
     SeriesStatus.TO_WATCH -> "Séries à regarder"
     SeriesStatus.STOPPED -> "Séries arrêtées"
+}
+
+
+private fun sortSeries(
+    series: List<SavedSeriesEntity>,
+    sortKey: String,
+    lastWatchedBySeries: Map<Int, Long?>
+): List<SavedSeriesEntity> = when (sortKey) {
+    "added_asc" -> series.sortedWith(
+        compareBy<SavedSeriesEntity> { it.addedAtEpochMillis }
+            .thenBy { it.name.lowercase() }
+    )
+    "updated_desc" -> series.sortedWith(
+        compareByDescending<SavedSeriesEntity> { it.updatedAtEpochMillis }
+            .thenBy { it.name.lowercase() }
+    )
+    "updated_asc" -> series.sortedWith(
+        compareBy<SavedSeriesEntity> { it.updatedAtEpochMillis }
+            .thenBy { it.name.lowercase() }
+    )
+    "last_watched_desc" -> series.sortedWith(
+        compareByDescending<SavedSeriesEntity> {
+            lastWatchedBySeries[it.id] ?: Long.MIN_VALUE
+        }.thenBy { it.name.lowercase() }
+    )
+    "last_watched_asc" -> series.sortedWith(
+        compareBy<SavedSeriesEntity> {
+            lastWatchedBySeries[it.id] ?: Long.MAX_VALUE
+        }.thenBy { it.name.lowercase() }
+    )
+    "finished_desc" -> series.sortedWith(
+        compareByDescending<SavedSeriesEntity> {
+            it.finishedAtEpochMillis ?: Long.MIN_VALUE
+        }.thenBy { it.name.lowercase() }
+    )
+    "finished_asc" -> series.sortedWith(
+        compareBy<SavedSeriesEntity> {
+            it.finishedAtEpochMillis ?: Long.MAX_VALUE
+        }.thenBy { it.name.lowercase() }
+    )
+    "release_desc" -> series.sortedWith(
+        compareByDescending<SavedSeriesEntity> { it.firstAirDate }
+            .thenBy { it.name.lowercase() }
+    )
+    "release_asc" -> series.sortedWith(
+        compareBy<SavedSeriesEntity> {
+            it.firstAirDate.takeIf(String::isNotBlank) ?: "9999-99-99"
+        }.thenBy { it.name.lowercase() }
+    )
+    "name_asc" -> series.sortedBy { it.name.lowercase() }
+    "name_desc" -> series.sortedByDescending { it.name.lowercase() }
+    "rating_desc" -> series.sortedWith(
+        compareByDescending<SavedSeriesEntity> { it.userRating }
+            .thenBy { it.name.lowercase() }
+    )
+    "rating_asc" -> series.sortedWith(
+        compareBy<SavedSeriesEntity> { it.userRating }
+            .thenBy { it.name.lowercase() }
+    )
+    "tmdb_desc" -> series.sortedWith(
+        compareByDescending<SavedSeriesEntity> { it.voteAverage }
+            .thenBy { it.name.lowercase() }
+    )
+    "favorites" -> series.sortedWith(
+        compareByDescending<SavedSeriesEntity> { it.isFavorite }
+            .thenByDescending { it.addedAtEpochMillis }
+    )
+    else -> series.sortedWith(
+        compareByDescending<SavedSeriesEntity> { it.addedAtEpochMillis }
+            .thenBy { it.name.lowercase() }
+    )
 }
