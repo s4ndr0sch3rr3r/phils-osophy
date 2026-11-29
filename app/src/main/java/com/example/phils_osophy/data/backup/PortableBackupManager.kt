@@ -6,6 +6,7 @@ import android.database.sqlite.SQLiteDatabase
 import android.net.Uri
 import android.os.Process
 import com.example.phils_osophy.BuildConfig
+import com.example.phils_osophy.data.local.PHILS_OSOPHY_DATABASE_VERSION
 import com.example.phils_osophy.data.local.PhilsOsophyDatabase
 import java.io.BufferedInputStream
 import java.io.BufferedOutputStream
@@ -25,7 +26,6 @@ object PortableBackupManager {
     private const val DATABASE_ENTRY = "database/$DATABASE_NAME"
     private const val METADATA_ENTRY = "metadata.properties"
     private const val FORMAT_VERSION = 1
-    private const val CURRENT_DATABASE_VERSION = 16
     private const val MAX_DATABASE_BYTES = 256L * 1024L * 1024L
 
     suspend fun exportBackup(
@@ -36,13 +36,7 @@ object PortableBackupManager {
             val appContext = context.applicationContext
             val database = PhilsOsophyDatabase.getInstance(appContext)
 
-            database.openHelper.writableDatabase
-                .query("PRAGMA wal_checkpoint(FULL)")
-                .use { cursor ->
-                    if (cursor.moveToFirst() && cursor.getInt(0) != 0) {
-                        error("Database is busy. Try the backup again.")
-                    }
-                }
+            checkpointDatabase(database)
 
             val databaseFile = appContext.getDatabasePath(DATABASE_NAME)
             require(databaseFile.isFile) {
@@ -71,7 +65,7 @@ object PortableBackupManager {
                                 setProperty("formatVersion", FORMAT_VERSION.toString())
                                 setProperty(
                                     "databaseVersion",
-                                    CURRENT_DATABASE_VERSION.toString()
+                                    PHILS_OSOPHY_DATABASE_VERSION.toString()
                                 )
                                 setProperty(
                                     "createdAtEpochMillis",
@@ -171,22 +165,7 @@ object PortableBackupManager {
                 }
 
                 validateDatabase(stagedDatabase)
-
-                val currentDatabase =
-                    PhilsOsophyDatabase.getInstance(appContext)
-                currentDatabase.close()
-
-                val targetDatabase = appContext.getDatabasePath(DATABASE_NAME)
-                targetDatabase.parentFile?.mkdirs()
-                deleteDatabaseSidecars(targetDatabase)
-
-                stagedDatabase.inputStream().buffered().use { input ->
-                    targetDatabase.outputStream().buffered().use { output ->
-                        input.copyTo(output)
-                    }
-                }
-
-                deleteDatabaseSidecars(targetDatabase)
+                replaceDatabase(appContext, stagedDatabase)
             } finally {
                 stagedDatabase.delete()
             }
@@ -204,6 +183,74 @@ object PortableBackupManager {
         }
         appContext.startActivity(restartIntent)
         Process.killProcess(Process.myPid())
+    }
+
+    private fun replaceDatabase(
+        context: Context,
+        stagedDatabase: File
+    ) {
+        val targetDatabase = context.getDatabasePath(DATABASE_NAME)
+        val databaseDirectory = requireNotNull(targetDatabase.parentFile) {
+            "Database directory was not found."
+        }
+        databaseDirectory.mkdirs()
+
+        val replacementDatabase = File(
+            databaseDirectory,
+            "$DATABASE_NAME.restore-ready"
+        )
+        val previousDatabase = File(
+            databaseDirectory,
+            "$DATABASE_NAME.before-restore"
+        )
+
+        replacementDatabase.delete()
+        previousDatabase.delete()
+
+        stagedDatabase.inputStream().buffered().use { input ->
+            replacementDatabase.outputStream().buffered().use { output ->
+                input.copyTo(output)
+            }
+        }
+        validateDatabase(replacementDatabase)
+
+        val currentDatabase = PhilsOsophyDatabase.getInstance(context)
+        checkpointDatabase(currentDatabase)
+        currentDatabase.close()
+        deleteDatabaseSidecars(targetDatabase)
+
+        var movedCurrentAside = false
+        try {
+            if (targetDatabase.exists()) {
+                require(targetDatabase.renameTo(previousDatabase)) {
+                    "Could not prepare the current database for restore."
+                }
+                movedCurrentAside = true
+            }
+
+            require(replacementDatabase.renameTo(targetDatabase)) {
+                "Could not install the restored database."
+            }
+
+            previousDatabase.delete()
+            deleteDatabaseSidecars(targetDatabase)
+        } catch (error: Throwable) {
+            if (movedCurrentAside && !targetDatabase.exists()) {
+                previousDatabase.renameTo(targetDatabase)
+            }
+            replacementDatabase.delete()
+            throw error
+        }
+    }
+
+    private fun checkpointDatabase(database: PhilsOsophyDatabase) {
+        database.openHelper.writableDatabase
+            .query("PRAGMA wal_checkpoint(FULL)")
+            .use { cursor ->
+                if (cursor.moveToFirst() && cursor.getInt(0) != 0) {
+                    error("Database is busy. Try again.")
+                }
+            }
     }
 
     private fun validateDatabase(databaseFile: File) {
@@ -224,8 +271,8 @@ object PortableBackupManager {
                 }
             }
 
-            require(userVersion in 1..CURRENT_DATABASE_VERSION) {
-                if (userVersion > CURRENT_DATABASE_VERSION) {
+            require(userVersion in 1..PHILS_OSOPHY_DATABASE_VERSION) {
+                if (userVersion > PHILS_OSOPHY_DATABASE_VERSION) {
                     "This backup was created by a newer app version."
                 } else {
                     "The backup database version is invalid."
