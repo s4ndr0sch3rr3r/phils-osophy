@@ -74,13 +74,22 @@ fun MovieDetailScreen(
     var isMenuExpanded by remember {
         mutableStateOf(false)
     }
+    var showEditMetadataDialog by remember(movie.id) {
+        mutableStateOf(false)
+    }
     val applicationContext = LocalContext.current.applicationContext
     val coroutineScope = rememberCoroutineScope()
 
     LaunchedEffect(movie.id) {
-        isLoading = true
         hasError = false
+        details = null
 
+        if (movie.id <= 0) {
+            isLoading = false
+            return@LaunchedEffect
+        }
+
+        isLoading = true
         try {
             details = TmdbClient.api.getMovieDetails(movie.id)
         } catch (_: Exception) {
@@ -90,15 +99,9 @@ fun MovieDetailScreen(
         }
     }
 
-    val title = details?.title
-        ?.takeIf { it.isNotBlank() }
-        ?: movie.title
-    val overview = details?.overview
-        ?.takeIf { it.isNotBlank() }
-        ?: movie.overview
-    val releaseDate = details?.releaseDate
-        ?.takeIf { it.isNotBlank() }
-        ?: movie.releaseDate
+    val title = movie.title
+    val overview = movie.overview
+    val releaseDate = movie.releaseDate
     val imagePath = details?.backdropPath
         ?: details?.posterPath
         ?: movie.posterPath
@@ -106,8 +109,10 @@ fun MovieDetailScreen(
         "$TMDB_BACKDROP_BASE_URL$path"
     }
     val detailLine = when {
-        details != null -> {
-            val runtime = formatRuntime(details?.runtime)
+        details != null || movie.runtimeMinutes > 0 -> {
+            val runtime = formatRuntime(
+                movie.runtimeMinutes.takeIf { it > 0 } ?: details?.runtime
+            )
             val genres = details?.genres
                 .orEmpty()
                 .map { genre -> genre.name }
@@ -222,6 +227,13 @@ fun MovieDetailScreen(
                         isMenuExpanded = false
                     }
                 ) {
+                    DropdownMenuItem(
+                        text = { Text("Edit information") },
+                        onClick = {
+                            isMenuExpanded = false
+                            showEditMetadataDialog = true
+                        }
+                    )
                     DropdownMenuItem(
                         text = {
                             Text(
@@ -341,6 +353,37 @@ fun MovieDetailScreen(
         )
     }
 
+    if (showEditMetadataDialog) {
+        ManualMetadataDialog(
+            kind = ManualMediaKind.MOVIE,
+            initialValues = ManualMetadataValues(
+                title = movie.title,
+                description = movie.overview,
+                releaseDate = movie.releaseDate,
+                length = movie.runtimeMinutes,
+                addedAtEpochMillis = movie.addedAtEpochMillis
+            ),
+            dialogTitle = "Edit movie information",
+            confirmLabel = "Save",
+            onConfirm = { values ->
+                coroutineScope.launch {
+                    PhilsOsophyDatabase
+                        .getInstance(applicationContext)
+                        .savedMovieDao()
+                        .updateMetadata(
+                            movieId = movie.id,
+                            title = values.title,
+                            overview = values.description,
+                            releaseDate = values.releaseDate,
+                            runtimeMinutes = values.length,
+                            addedAtEpochMillis = values.addedAtEpochMillis
+                        )
+                }
+                showEditMetadataDialog = false
+            },
+            onCancel = { showEditMetadataDialog = false }
+        )
+    }
 }
 
 @Composable
