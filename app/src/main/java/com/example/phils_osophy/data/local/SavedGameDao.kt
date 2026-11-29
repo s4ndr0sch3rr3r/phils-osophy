@@ -19,12 +19,16 @@ interface SavedGameDao {
     suspend fun insert(game: SavedGameEntity)
 
     @Query(
-        "UPDATE saved_games SET userRating = :userRating WHERE id = :gameId"
+        "UPDATE saved_games SET userRating = :userRating, " +
+            "updatedAtEpochMillis = CAST(strftime('%s', 'now') AS INTEGER) * 1000 " +
+            "WHERE id = :gameId"
     )
     suspend fun updateRating(gameId: Long, userRating: Int)
 
     @Query(
-        "UPDATE saved_games SET isFavorite = :isFavorite WHERE id = :gameId"
+        "UPDATE saved_games SET isFavorite = :isFavorite, " +
+            "updatedAtEpochMillis = CAST(strftime('%s', 'now') AS INTEGER) * 1000 " +
+            "WHERE id = :gameId"
     )
     suspend fun updateFavorite(gameId: Long, isFavorite: Boolean)
 }
