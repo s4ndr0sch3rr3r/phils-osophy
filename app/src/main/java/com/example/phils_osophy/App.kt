@@ -12,6 +12,9 @@ import androidx.compose.ui.platform.LocalContext
 import com.example.phils_osophy.data.local.PhilsOsophyDatabase
 import com.example.phils_osophy.data.local.RecipeStatus
 import com.example.phils_osophy.data.local.SavedGameEntity
+import com.example.phils_osophy.data.local.SavedMovieEntity
+import com.example.phils_osophy.data.local.SavedSeriesEntity
+import com.example.phils_osophy.data.local.SeriesStatus
 import com.example.phils_osophy.data.local.createSavedRecipeEntity
 import com.example.phils_osophy.data.local.WatchedEpisodeEntity
 import com.example.phils_osophy.data.local.WatchedEpisodeKey
@@ -26,6 +29,7 @@ import com.example.phils_osophy.ui.screens.EmptyPageScreen
 import com.example.phils_osophy.ui.screens.EpisodeDetailScreen
 import com.example.phils_osophy.ui.screens.GameLibraryScreen
 import com.example.phils_osophy.ui.screens.MovieDetailScreen
+import com.example.phils_osophy.ui.screens.ManualMetadataValues
 import com.example.phils_osophy.ui.screens.MovieListScreen
 import com.example.phils_osophy.ui.screens.MovieSearchScreen
 import com.example.phils_osophy.ui.screens.ProfileScreen
@@ -291,6 +295,27 @@ fun App() {
                     onAddMovie = { movie ->
                         pendingMovie = movie
                     },
+                    onAddManualMovie = { values ->
+                        coroutineScope.launch {
+                            val manualId = savedMovieDao.nextManualId()
+                            savedMovieDao.insert(
+                                SavedMovieEntity(
+                                    id = manualId,
+                                    title = values.title,
+                                    overview = values.description,
+                                    posterPath = null,
+                                    releaseDate = values.releaseDate,
+                                    voteAverage = 0.0,
+                                    addedAtEpochMillis = values.addedAtEpochMillis,
+                                    userRating = 0,
+                                    note = "",
+                                    isFavorite = false,
+                                    watchedAtEpochMillis = values.addedAtEpochMillis,
+                                    runtimeMinutes = values.length
+                                )
+                            )
+                        }
+                    },
                     onMovieClick = { movieId ->
                         selectedMovieId = movieId
                         currentScreen = AppScreen.MovieDetail
@@ -378,6 +403,25 @@ fun App() {
                         coroutineScope.launch {
                             savedSeriesDao.insert(
                                 series.toSavedSeriesEntity(status = status)
+                            )
+                        }
+                    },
+                    onAddManualSeries = { values ->
+                        coroutineScope.launch {
+                            val manualId = savedSeriesDao.nextManualId()
+                            savedSeriesDao.insert(
+                                SavedSeriesEntity(
+                                    id = manualId,
+                                    name = values.title,
+                                    overview = values.description,
+                                    posterPath = null,
+                                    firstAirDate = values.releaseDate,
+                                    voteAverage = 0.0,
+                                    addedAtEpochMillis = values.addedAtEpochMillis,
+                                    status = SeriesStatus.TO_WATCH.name,
+                                    isFavorite = false,
+                                    episodeRuntimeMinutes = values.length
+                                )
                             )
                         }
                     },
