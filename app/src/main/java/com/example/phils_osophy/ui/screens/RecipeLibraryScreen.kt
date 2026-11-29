@@ -73,6 +73,8 @@ private val RecipeFavoriteColor = Color(0xFFE53935)
 private val RecipeSortOptions = listOf(
     LibrarySortOption("added_desc", "Date added · newest"),
     LibrarySortOption("added_asc", "Date added · oldest"),
+    LibrarySortOption("updated_desc", "Updated · newest"),
+    LibrarySortOption("updated_asc", "Updated · oldest"),
     LibrarySortOption("finished_desc", "Finished · newest"),
     LibrarySortOption("finished_asc", "Finished · oldest"),
     LibrarySortOption("name_asc", "Name · A–Z"),
@@ -766,6 +768,14 @@ private fun sortRecipes(
 ): List<SavedRecipeEntity> = when (sortKey) {
     "added_asc" -> recipes.sortedWith(
         compareBy<SavedRecipeEntity> { it.addedAtEpochMillis }
+            .thenBy { it.title.lowercase() }
+    )
+    "updated_desc" -> recipes.sortedWith(
+        compareByDescending<SavedRecipeEntity> { it.updatedAtEpochMillis }
+            .thenBy { it.title.lowercase() }
+    )
+    "updated_asc" -> recipes.sortedWith(
+        compareBy<SavedRecipeEntity> { it.updatedAtEpochMillis }
             .thenBy { it.title.lowercase() }
     )
     "finished_desc" -> recipes.sortedWith(
