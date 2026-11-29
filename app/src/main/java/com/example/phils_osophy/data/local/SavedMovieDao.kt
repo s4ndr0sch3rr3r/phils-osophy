@@ -23,7 +23,8 @@ interface SavedMovieDao {
 
     @Query(
         "UPDATE saved_movies " +
-            "SET isFavorite = :isFavorite " +
+            "SET isFavorite = :isFavorite, " +
+            "updatedAtEpochMillis = CAST(strftime('%s', 'now') AS INTEGER) * 1000 " +
             "WHERE id = :movieId"
     )
     suspend fun updateFavorite(
@@ -33,7 +34,8 @@ interface SavedMovieDao {
 
     @Query(
         "UPDATE saved_movies " +
-            "SET userRating = :userRating " +
+            "SET userRating = :userRating, " +
+            "updatedAtEpochMillis = CAST(strftime('%s', 'now') AS INTEGER) * 1000 " +
             "WHERE id = :movieId"
     )
     suspend fun updateRating(
@@ -43,7 +45,8 @@ interface SavedMovieDao {
 
     @Query(
         "UPDATE saved_movies " +
-            "SET note = :note " +
+            "SET note = :note, " +
+            "updatedAtEpochMillis = CAST(strftime('%s', 'now') AS INTEGER) * 1000 " +
             "WHERE id = :movieId"
     )
     suspend fun updateNote(
