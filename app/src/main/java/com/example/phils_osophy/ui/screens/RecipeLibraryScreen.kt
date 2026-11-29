@@ -61,11 +61,27 @@ import com.example.phils_osophy.data.local.RecipeStatus
 import com.example.phils_osophy.data.local.SavedRecipeEntity
 import com.example.phils_osophy.data.remote.MealDbClient
 import com.example.phils_osophy.ui.components.FavoriteIcon
+import com.example.phils_osophy.ui.components.LibrarySortMenu
+import com.example.phils_osophy.ui.components.LibrarySortOption
+import com.example.phils_osophy.ui.components.rememberLibrarySortSelection
 import java.util.Locale
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
 
 private val RecipeFavoriteColor = Color(0xFFE53935)
+
+private val RecipeSortOptions = listOf(
+    LibrarySortOption("added_desc", "Date added · newest"),
+    LibrarySortOption("added_asc", "Date added · oldest"),
+    LibrarySortOption("finished_desc", "Finished · newest"),
+    LibrarySortOption("finished_asc", "Finished · oldest"),
+    LibrarySortOption("name_asc", "Name · A–Z"),
+    LibrarySortOption("name_desc", "Name · Z–A"),
+    LibrarySortOption("total_time_asc", "Total time · shortest"),
+    LibrarySortOption("total_time_desc", "Total time · longest"),
+    LibrarySortOption("prep_time_asc", "Prep time · shortest"),
+    LibrarySortOption("favorites", "Favorites first")
+)
 
 @Composable
 fun RecipeLibraryScreen(
@@ -81,6 +97,10 @@ fun RecipeLibraryScreen(
     BackHandler(onBack = onBackClick)
 
     var query by remember { mutableStateOf("") }
+    var sortKey by rememberLibrarySortSelection(
+        preferenceKey = "recipes",
+        defaultKey = "added_desc"
+    )
     var searchedQuery by remember { mutableStateOf<String?>(null) }
     var searchResults by remember {
         mutableStateOf<List<RecipeSearchResult>>(emptyList())
@@ -167,9 +187,12 @@ fun RecipeLibraryScreen(
     }
 
     fun filtered(recipes: List<SavedRecipeEntity>): List<SavedRecipeEntity> =
-        recipes.filter { recipe ->
-            !showFavoritesOnly || recipe.isFavorite
-        }
+        sortRecipes(
+            recipes.filter { recipe ->
+                !showFavoritesOnly || recipe.isFavorite
+            },
+            sortKey
+        )
 
     fun performSearch() {
         searchedQuery = query.trim()
@@ -218,6 +241,17 @@ fun RecipeLibraryScreen(
                     inactiveColor = MaterialTheme.colorScheme.onSurface
                 )
             }
+        }
+
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.End
+        ) {
+            LibrarySortMenu(
+                selectedKey = sortKey,
+                options = RecipeSortOptions,
+                onSelected = { sortKey = it }
+            )
         }
 
         Spacer(modifier = Modifier.height(16.dp))
@@ -723,4 +757,49 @@ private fun recipeStatusLabel(status: RecipeStatus): String = when (status) {
     RecipeStatus.FINISHED -> "Terminée"
     RecipeStatus.TO_TRY -> "À essayer"
     RecipeStatus.STOPPED -> "Abandonnée"
+}
+
+
+private fun sortRecipes(
+    recipes: List<SavedRecipeEntity>,
+    sortKey: String
+): List<SavedRecipeEntity> = when (sortKey) {
+    "added_asc" -> recipes.sortedWith(
+        compareBy<SavedRecipeEntity> { it.addedAtEpochMillis }
+            .thenBy { it.title.lowercase() }
+    )
+    "finished_desc" -> recipes.sortedWith(
+        compareByDescending<SavedRecipeEntity> {
+            it.finishedAtEpochMillis ?: Long.MIN_VALUE
+        }.thenBy { it.title.lowercase() }
+    )
+    "finished_asc" -> recipes.sortedWith(
+        compareBy<SavedRecipeEntity> {
+            it.finishedAtEpochMillis ?: Long.MAX_VALUE
+        }.thenBy { it.title.lowercase() }
+    )
+    "name_asc" -> recipes.sortedBy { it.title.lowercase() }
+    "name_desc" -> recipes.sortedByDescending { it.title.lowercase() }
+    "total_time_asc" -> recipes.sortedWith(
+        compareBy<SavedRecipeEntity> {
+            it.totalTimeMinutes.takeIf { minutes -> minutes > 0 } ?: Int.MAX_VALUE
+        }.thenBy { it.title.lowercase() }
+    )
+    "total_time_desc" -> recipes.sortedWith(
+        compareByDescending<SavedRecipeEntity> { it.totalTimeMinutes }
+            .thenBy { it.title.lowercase() }
+    )
+    "prep_time_asc" -> recipes.sortedWith(
+        compareBy<SavedRecipeEntity> {
+            it.prepTimeMinutes.takeIf { minutes -> minutes > 0 } ?: Int.MAX_VALUE
+        }.thenBy { it.title.lowercase() }
+    )
+    "favorites" -> recipes.sortedWith(
+        compareByDescending<SavedRecipeEntity> { it.isFavorite }
+            .thenByDescending { it.addedAtEpochMillis }
+    )
+    else -> recipes.sortedWith(
+        compareByDescending<SavedRecipeEntity> { it.addedAtEpochMillis }
+            .thenBy { it.title.lowercase() }
+    )
 }
