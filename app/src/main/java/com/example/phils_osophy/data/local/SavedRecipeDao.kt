@@ -41,7 +41,13 @@ interface SavedRecipeDao {
     suspend fun insert(recipe: SavedRecipeEntity)
 
     @Query(
-        "UPDATE saved_recipes SET status = :status WHERE `key` = :recipeKey"
+        "UPDATE saved_recipes SET " +
+            "status = :status, " +
+            "finishedAtEpochMillis = CASE " +
+            "WHEN :status = 'FINISHED' THEN COALESCE(" +
+            "finishedAtEpochMillis, CAST(strftime('%s', 'now') AS INTEGER) * 1000) " +
+            "ELSE NULL END " +
+            "WHERE `key` = :recipeKey"
     )
     suspend fun updateStatus(recipeKey: String, status: String)
 
