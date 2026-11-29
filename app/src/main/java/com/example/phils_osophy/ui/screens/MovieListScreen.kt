@@ -56,6 +56,8 @@ private val FavoriteColor = Color(0xFFE53935)
 private val MovieSortOptions = listOf(
     LibrarySortOption("added_desc", "Date added · newest"),
     LibrarySortOption("added_asc", "Date added · oldest"),
+    LibrarySortOption("updated_desc", "Updated · newest"),
+    LibrarySortOption("updated_asc", "Updated · oldest"),
     LibrarySortOption("watched_desc", "Watched · newest"),
     LibrarySortOption("watched_asc", "Watched · oldest"),
     LibrarySortOption("release_desc", "Release date · newest"),
@@ -277,6 +279,14 @@ private fun sortMovies(
 ): List<SavedMovieEntity> = when (sortKey) {
     "added_asc" -> movies.sortedWith(
         compareBy<SavedMovieEntity> { it.addedAtEpochMillis }
+            .thenBy { it.title.lowercase() }
+    )
+    "updated_desc" -> movies.sortedWith(
+        compareByDescending<SavedMovieEntity> { it.updatedAtEpochMillis }
+            .thenBy { it.title.lowercase() }
+    )
+    "updated_asc" -> movies.sortedWith(
+        compareBy<SavedMovieEntity> { it.updatedAtEpochMillis }
             .thenBy { it.title.lowercase() }
     )
     "watched_desc" -> movies.sortedWith(
