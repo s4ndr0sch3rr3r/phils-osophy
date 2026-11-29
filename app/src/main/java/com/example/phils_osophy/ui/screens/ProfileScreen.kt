@@ -1,5 +1,6 @@
 package com.example.phils_osophy.ui.screens
 
+import android.net.Uri
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -14,6 +15,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -29,6 +31,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -36,6 +39,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import com.example.phils_osophy.data.backup.PortableBackupManager
 import com.example.phils_osophy.data.importer.TvTimeImportManager
 import com.example.phils_osophy.data.local.BookStatus
 import com.example.phils_osophy.data.local.PhilsOsophyDatabase
@@ -47,6 +51,7 @@ import com.example.phils_osophy.data.local.SavedSeriesEntity
 import com.example.phils_osophy.data.local.WatchedEpisodeEntity
 import com.example.phils_osophy.data.remote.TmdbClient
 import java.time.Instant
+import java.time.LocalDate
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import kotlin.math.roundToInt
@@ -58,6 +63,7 @@ import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
@@ -114,6 +120,48 @@ fun ProfileScreen(
                 uri = uri
             )
         }
+    }
+
+    val coroutineScope = rememberCoroutineScope()
+    var isPortableBackupBusy by remember { mutableStateOf(false) }
+    var portableBackupMessage by remember { mutableStateOf<String?>(null) }
+    var portableBackupFailed by remember { mutableStateOf(false) }
+    var pendingRestoreUri by remember { mutableStateOf<Uri?>(null) }
+
+    val exportBackupPicker = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.CreateDocument(
+            PortableBackupManager.MIME_TYPE
+        )
+    ) { uri ->
+        if (uri != null) {
+            coroutineScope.launch {
+                isPortableBackupBusy = true
+                portableBackupMessage = "Creating backup…"
+                portableBackupFailed = false
+
+                val result = PortableBackupManager.exportBackup(
+                    context = context,
+                    destination = uri
+                )
+
+                portableBackupFailed = result.isFailure
+                portableBackupMessage = result.fold(
+                    onSuccess = {
+                        "Backup saved. Keep this file somewhere safe."
+                    },
+                    onFailure = { error ->
+                        error.localizedMessage ?: "Backup failed."
+                    }
+                )
+                isPortableBackupBusy = false
+            }
+        }
+    }
+
+    val restoreBackupPicker = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocument()
+    ) { uri ->
+        pendingRestoreUri = uri
     }
 
     LaunchedEffect(importState.completedAtEpochMillis) {
@@ -184,6 +232,72 @@ fun ProfileScreen(
             }
         }
     }
+
+    pendingRestoreUri?.let { restoreUri ->
+    AlertDialog(
+        onDismissRequest = {
+            if (!isPortableBackupBusy) {
+                pendingRestoreUri = null
+            }
+        },
+        title = {
+            Text("Restore backup?")
+        },
+        text = {
+            Text(
+                "This replaces the library currently stored on this phone. " +
+                    "The app restarts automatically after a successful restore."
+            )
+        },
+        confirmButton = {
+            Button(
+                onClick = {
+                    coroutineScope.launch {
+                        isPortableBackupBusy = true
+                        portableBackupMessage = "Restoring backup…"
+                        portableBackupFailed = false
+
+                        val result = PortableBackupManager.restoreBackup(
+                            context = context,
+                            source = restoreUri
+                        )
+
+                        pendingRestoreUri = null
+                        portableBackupFailed = result.isFailure
+                        portableBackupMessage = result.fold(
+                            onSuccess = {
+                                "Restore complete. Restarting app…"
+                            },
+                            onFailure = { error ->
+                                error.localizedMessage ?: "Restore failed."
+                            }
+                        )
+
+                        if (result.isSuccess) {
+                            delay(250)
+                            PortableBackupManager.restartApplication(context)
+                        } else {
+                            isPortableBackupBusy = false
+                        }
+                    }
+                },
+                enabled = !isPortableBackupBusy
+            ) {
+                Text("Replace and restore")
+            }
+        },
+        dismissButton = {
+            TextButton(
+                onClick = {
+                    pendingRestoreUri = null
+                },
+                enabled = !isPortableBackupBusy
+            ) {
+                Text("Cancel")
+            }
+        }
+    )
+}
 
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
@@ -302,6 +416,28 @@ fun ProfileScreen(
         }
 
         item {
+    PortableBackupCard(
+        isBusy = isPortableBackupBusy,
+        message = portableBackupMessage,
+        failed = portableBackupFailed,
+        onExport = {
+            exportBackupPicker.launch(
+                "phil-osophy-${LocalDate.now()}" +
+                    PortableBackupManager.FILE_EXTENSION
+            )
+        },
+        onRestore = {
+            restoreBackupPicker.launch(
+                arrayOf(
+                    PortableBackupManager.MIME_TYPE,
+                    "application/octet-stream"
+                )
+            )
+        }
+    )
+}
+
+        item {
             TvTimeBackupCard(
                 isImporting = importState.isRunning,
                 importMessage = importState.message,
@@ -315,6 +451,94 @@ fun ProfileScreen(
                     )
                 }
             )
+        }
+    }
+}
+
+@Composable
+private fun PortableBackupCard(
+    isBusy: Boolean,
+    message: String?,
+    failed: Boolean,
+    onExport: () -> Unit,
+    onRestore: () -> Unit
+) {
+    Card(
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Column(
+            modifier = Modifier.padding(18.dp)
+        ) {
+            Text(
+                text = "Portable app backup",
+                style = MaterialTheme.typography.titleLarge,
+                fontWeight = FontWeight.SemiBold
+            )
+
+            Spacer(modifier = Modifier.height(6.dp))
+
+            Text(
+                text = "Save your complete Phil's-osophy library to a file. " +
+                    "Keep it in Drive, Downloads, or another location and " +
+                    "restore it on a new phone without the old phone.",
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+
+            Spacer(modifier = Modifier.height(14.dp))
+
+            Button(
+                onClick = onExport,
+                enabled = !isBusy,
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Text("Export backup file")
+            }
+
+            Spacer(modifier = Modifier.height(10.dp))
+
+            Button(
+                onClick = onRestore,
+                enabled = !isBusy,
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Text("Restore backup file")
+            }
+
+            Text(
+                text = "Restore replaces the library on this phone. " +
+                    "Keep periodic backup files outside the device.",
+                modifier = Modifier.padding(top = 10.dp),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+
+            if (isBusy) {
+                Spacer(modifier = Modifier.height(12.dp))
+                Row(
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    CircularProgressIndicator(
+                        modifier = Modifier.size(18.dp),
+                        strokeWidth = 2.dp
+                    )
+                    Spacer(modifier = Modifier.size(8.dp))
+                    Text(message ?: "Working…")
+                }
+            } else {
+                message?.let { status ->
+                    Spacer(modifier = Modifier.height(12.dp))
+                    Text(
+                        text = status,
+                        color = if (failed) {
+                            MaterialTheme.colorScheme.error
+                        } else {
+                            ProfileGreen
+                        },
+                        style = MaterialTheme.typography.bodyMedium
+                    )
+                }
+            }
         }
     }
 }
