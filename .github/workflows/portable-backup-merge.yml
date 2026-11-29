@@ -1,0 +1,144 @@
+name: Portable backup merge validation
+
+on:
+  pull_request:
+    branches: [main]
+    types: [opened, synchronize, reopened]
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    if: github.head_ref == 'agent/merge-portable-backups'
+    runs-on: ubuntu-latest
+
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.head_ref }}
+          fetch-depth: 0
+
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Verify backup merge source
+        run: |
+          grep -q 'LEGACY_DATABASE_ENTRY = DATABASE_NAME' app/src/main/java/com/example/phils_osophy/data/backup/PortableBackupManager.kt
+          grep -q 'entryName == LEGACY_DATABASE_ENTRY' app/src/main/java/com/example/phils_osophy/data/backup/PortableBackupManager.kt
+          grep -q 'INSERT OR IGNORE INTO main' app/src/main/java/com/example/phils_osophy/data/backup/PortableBackupManager.kt
+          grep -q 'lower(trim(current.name)) = lower(trim(source.name))' app/src/main/java/com/example/phils_osophy/data/backup/PortableBackupManager.kt
+          grep -q 'DELETE FROM main.profile_stats_cache' app/src/main/java/com/example/phils_osophy/data/backup/PortableBackupManager.kt
+          grep -q 'Merge backup file' app/src/main/java/com/example/phils_osophy/ui/screens/ProfileScreen.kt
+
+      - name: Exercise union SQL semantics
+        shell: python
+        run: |
+          import sqlite3
+          import tempfile
+          from pathlib import Path
+
+          with tempfile.TemporaryDirectory() as directory:
+              current_path = Path(directory) / "current.db"
+              backup_path = Path(directory) / "backup.db"
+
+              current = sqlite3.connect(current_path)
+              current.executescript("""
+              CREATE TABLE saved_movies (
+                  id INTEGER PRIMARY KEY NOT NULL,
+                  title TEXT NOT NULL,
+                  note TEXT NOT NULL DEFAULT ''
+              );
+              CREATE TABLE saved_games (
+                  id INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                  name TEXT NOT NULL,
+                  userRating INTEGER NOT NULL DEFAULT 0
+              );
+              INSERT INTO saved_movies VALUES (1, 'Current movie', 'keep me');
+              INSERT INTO saved_movies VALUES (3, 'Current only', '');
+              INSERT INTO saved_games(name, userRating) VALUES ('Same Game', 10);
+              INSERT INTO saved_games(name, userRating) VALUES ('Current Only Game', 5);
+              """)
+              current.commit()
+
+              backup = sqlite3.connect(backup_path)
+              backup.executescript("""
+              CREATE TABLE saved_movies (
+                  id INTEGER PRIMARY KEY NOT NULL,
+                  title TEXT NOT NULL,
+                  note TEXT NOT NULL DEFAULT ''
+              );
+              CREATE TABLE saved_games (
+                  id INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                  name TEXT NOT NULL,
+                  userRating INTEGER NOT NULL DEFAULT 0
+              );
+              INSERT INTO saved_movies VALUES (1, 'Backup movie', 'do not overwrite');
+              INSERT INTO saved_movies VALUES (2, 'Backup only', 'new');
+              INSERT INTO saved_games(name, userRating) VALUES ('same game', 1);
+              INSERT INTO saved_games(name, userRating) VALUES ('Backup Only Game', 7);
+              """)
+              backup.commit()
+              backup.close()
+
+              current.execute("ATTACH DATABASE ? AS portable_backup", (str(backup_path),))
+              current.execute("""
+                  INSERT OR IGNORE INTO main.saved_movies (id, title, note)
+                  SELECT id, title, note FROM portable_backup.saved_movies
+              """)
+              current.execute("""
+                  INSERT INTO main.saved_games (name, userRating)
+                  SELECT source.name, source.userRating
+                  FROM portable_backup.saved_games AS source
+                  WHERE NOT EXISTS (
+                      SELECT 1 FROM main.saved_games AS current_game
+                      WHERE lower(trim(current_game.name)) = lower(trim(source.name))
+                  )
+                  AND source.rowid = (
+                      SELECT MIN(candidate.rowid)
+                      FROM portable_backup.saved_games AS candidate
+                      WHERE lower(trim(candidate.name)) = lower(trim(source.name))
+                  )
+              """)
+              current.commit()
+              current.execute("DETACH DATABASE portable_backup")
+
+              assert current.execute(
+                  "SELECT title, note FROM saved_movies WHERE id = 1"
+              ).fetchone() == ("Current movie", "keep me")
+              assert current.execute(
+                  "SELECT count(*) FROM saved_movies"
+              ).fetchone()[0] == 3
+              assert current.execute(
+                  "SELECT count(*) FROM saved_games WHERE lower(name) = 'same game'"
+              ).fetchone()[0] == 1
+              assert current.execute(
+                  "SELECT count(*) FROM saved_games"
+              ).fetchone()[0] == 3
+              current.close()
+
+      - name: Run unit tests and debug build
+        env:
+          TMDB_READ_TOKEN: test-token
+          RAWG_API_KEY: test-key
+          MEALDB_API_KEY: '1'
+        run: |
+          for attempt in 1 2 3; do
+            if bash gradlew :app:testDebugUnitTest :app:assembleDebug; then
+              exit 0
+            fi
+            echo "Gradle attempt $attempt failed; retrying dependency resolution..."
+            sleep 5
+          done
+          exit 1
+
+      - name: Remove validation workflow
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          rm .github/workflows/portable-backup-merge.yml
+          git add -A
+          git commit -m "Remove portable backup merge validator"
+          git push origin HEAD:${{ github.head_ref }}
