@@ -52,12 +52,32 @@ import com.example.phils_osophy.data.local.toMovieDto
 import com.example.phils_osophy.data.remote.MovieDto
 import com.example.phils_osophy.data.remote.TmdbClient
 import com.example.phils_osophy.ui.components.FavoriteIcon
+import com.example.phils_osophy.ui.components.LibrarySortMenu
+import com.example.phils_osophy.ui.components.LibrarySortOption
+import com.example.phils_osophy.ui.components.rememberLibrarySortSelection
 import kotlinx.coroutines.CancellationException
 
 private const val TMDB_POSTER_BASE_URL =
     "https://image.tmdb.org/t/p/w342"
 
 private val FavoriteColor = Color(0xFFE53935)
+
+private val MovieSearchSortOptions = listOf(
+    LibrarySortOption("added_desc", "Date added · newest"),
+    LibrarySortOption("added_asc", "Date added · oldest"),
+    LibrarySortOption("updated_desc", "Updated · newest"),
+    LibrarySortOption("updated_asc", "Updated · oldest"),
+    LibrarySortOption("watched_desc", "Watched · newest"),
+    LibrarySortOption("watched_asc", "Watched · oldest"),
+    LibrarySortOption("release_desc", "Release date · newest"),
+    LibrarySortOption("release_asc", "Release date · oldest"),
+    LibrarySortOption("name_asc", "Name · A–Z"),
+    LibrarySortOption("name_desc", "Name · Z–A"),
+    LibrarySortOption("rating_desc", "Your rating · highest"),
+    LibrarySortOption("rating_asc", "Your rating · lowest"),
+    LibrarySortOption("tmdb_desc", "TMDB rating · highest"),
+    LibrarySortOption("favorites", "Favorites first")
+)
 
 @Suppress("UNUSED_PARAMETER")
 @Composable
@@ -69,6 +89,10 @@ fun MovieSearchScreen(
     onBackClick: () -> Unit
 ) {
     var query by remember { mutableStateOf("") }
+    var sortKey by rememberLibrarySortSelection(
+        preferenceKey = "movies",
+        defaultKey = "added_desc"
+    )
     var remoteMovies by remember {
         mutableStateOf<List<MovieDto>>(emptyList())
     }
@@ -87,26 +111,32 @@ fun MovieSearchScreen(
     val favoriteMovies = remember(savedMovies) {
         savedMovies.filter { movie -> movie.isFavorite }
     }
-    val visibleSavedMovies = when {
-        showFavoritesOnly && hasSearched -> {
-            favoriteMovies.filter { movie ->
+    val visibleSavedMovies = sortMoviesForSearch(
+        when {
+            showFavoritesOnly && hasSearched -> {
+                favoriteMovies.filter { movie ->
+                    movie.title.contains(
+                        other = cleanQuery,
+                        ignoreCase = true
+                    )
+                }
+            }
+
+            showFavoritesOnly -> favoriteMovies
+            else -> savedMovies
+        },
+        sortKey
+    )
+    val localMovieResults = if (hasSearched && !showFavoritesOnly) {
+        sortMoviesForSearch(
+            savedMovies.filter { movie ->
                 movie.title.contains(
                     other = cleanQuery,
                     ignoreCase = true
                 )
-            }
-        }
-
-        showFavoritesOnly -> favoriteMovies
-        else -> savedMovies
-    }
-    val localMovieResults = if (hasSearched && !showFavoritesOnly) {
-        savedMovies.filter { movie ->
-            movie.title.contains(
-                other = cleanQuery,
-                ignoreCase = true
-            )
-        }
+            },
+            sortKey
+        )
     } else {
         emptyList()
     }
@@ -206,6 +236,17 @@ fun MovieSearchScreen(
                     inactiveColor = MaterialTheme.colorScheme.onSurface
                 )
             }
+        }
+
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.End
+        ) {
+            LibrarySortMenu(
+                selectedKey = sortKey,
+                options = MovieSearchSortOptions,
+                onSelected = { sortKey = it }
+            )
         }
 
         Spacer(modifier = Modifier.height(16.dp))
@@ -538,4 +579,64 @@ private fun PosterPlaceholder(
             style = MaterialTheme.typography.bodySmall
         )
     }
+}
+
+
+private fun sortMoviesForSearch(
+    movies: List<SavedMovieEntity>,
+    sortKey: String
+): List<SavedMovieEntity> = when (sortKey) {
+    "added_asc" -> movies.sortedWith(
+        compareBy<SavedMovieEntity> { it.addedAtEpochMillis }
+            .thenBy { it.title.lowercase() }
+    )
+    "updated_desc" -> movies.sortedWith(
+        compareByDescending<SavedMovieEntity> { it.updatedAtEpochMillis }
+            .thenBy { it.title.lowercase() }
+    )
+    "updated_asc" -> movies.sortedWith(
+        compareBy<SavedMovieEntity> { it.updatedAtEpochMillis }
+            .thenBy { it.title.lowercase() }
+    )
+    "watched_desc" -> movies.sortedWith(
+        compareByDescending<SavedMovieEntity> {
+            it.watchedAtEpochMillis ?: Long.MIN_VALUE
+        }.thenBy { it.title.lowercase() }
+    )
+    "watched_asc" -> movies.sortedWith(
+        compareBy<SavedMovieEntity> {
+            it.watchedAtEpochMillis ?: Long.MAX_VALUE
+        }.thenBy { it.title.lowercase() }
+    )
+    "release_desc" -> movies.sortedWith(
+        compareByDescending<SavedMovieEntity> { it.releaseDate }
+            .thenBy { it.title.lowercase() }
+    )
+    "release_asc" -> movies.sortedWith(
+        compareBy<SavedMovieEntity> {
+            it.releaseDate.takeIf(String::isNotBlank) ?: "9999-99-99"
+        }.thenBy { it.title.lowercase() }
+    )
+    "name_asc" -> movies.sortedBy { it.title.lowercase() }
+    "name_desc" -> movies.sortedByDescending { it.title.lowercase() }
+    "rating_desc" -> movies.sortedWith(
+        compareByDescending<SavedMovieEntity> { it.userRating }
+            .thenBy { it.title.lowercase() }
+    )
+    "rating_asc" -> movies.sortedWith(
+        compareBy<SavedMovieEntity> { it.userRating }
+            .thenBy { it.title.lowercase() }
+    )
+    "tmdb_desc" -> movies.sortedWith(
+        compareByDescending<SavedMovieEntity> { it.voteAverage }
+            .thenBy { it.title.lowercase() }
+    )
+    "favorites" -> movies.sortedWith(
+        compareByDescending<SavedMovieEntity> { it.isFavorite }
+            .thenByDescending { it.addedAtEpochMillis }
+    )
+    else -> movies.sortedWith(
+        compareByDescending<SavedMovieEntity> { it.addedAtEpochMillis }
+            .thenBy { it.title.lowercase() }
+    )
 }
