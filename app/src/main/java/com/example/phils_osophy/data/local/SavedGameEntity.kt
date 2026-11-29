@@ -20,5 +20,7 @@ data class SavedGameEntity(
     val userRating: Int = 0,
     @ColumnInfo(defaultValue = "0")
     val isFavorite: Boolean = false,
-    val finishedAtEpochMillis: Long? = null
+    val finishedAtEpochMillis: Long? = null,
+    @ColumnInfo(defaultValue = "0")
+    val updatedAtEpochMillis: Long = addedAtEpochMillis
 )
