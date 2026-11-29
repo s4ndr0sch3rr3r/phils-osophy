@@ -1,5 +1,24 @@
 # Android backup and restore verification
 
+## Portable in-app backup
+
+Phil's-osophy also provides a user-controlled backup in **Profile > Portable app backup**.
+This is the preferred recovery path when the old phone may no longer be available.
+
+**Export backup file** writes a ZIP-based Phil's-osophy backup through Android's Storage
+Access Framework, so the file can be saved to Drive, Downloads, or another document
+provider without storage permissions. The backup contains a checkpointed snapshot of
+the Room database plus format/schema metadata.
+
+**Restore backup file** validates the backup container and SQLite database before replacing
+local data. Backups from a newer database schema are rejected instead of risking data
+corruption. After a successful restore, the app restarts so all Room DAOs and flows are
+recreated against the restored database.
+
+Keep Android Auto Backup enabled as a secondary recovery mechanism, but keep at least one
+recent portable backup outside the phone for deterministic recovery.
+
+
 Phil's-osophy is already configured to back up its Room database through Android Backup.
 
 ## Current configuration

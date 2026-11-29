@@ -7,6 +7,8 @@ import androidx.room.RoomDatabase
 import androidx.room.migration.Migration
 import androidx.sqlite.db.SupportSQLiteDatabase
 
+const val PHILS_OSOPHY_DATABASE_VERSION = 16
+
 @Database(
     entities = [
         SavedMovieEntity::class,
@@ -17,7 +19,7 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         SavedRecipeEntity::class,
         ProfileStatsCacheEntity::class
     ],
-    version = 16,
+    version = PHILS_OSOPHY_DATABASE_VERSION,
     exportSchema = false
 )
 abstract class PhilsOsophyDatabase : RoomDatabase() {
