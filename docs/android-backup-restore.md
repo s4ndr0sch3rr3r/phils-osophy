@@ -10,10 +10,19 @@ Access Framework, so the file can be saved to Drive, Downloads, or another docum
 provider without storage permissions. The backup contains a checkpointed snapshot of
 the Room database plus format/schema metadata.
 
-**Restore backup file** validates the backup container and SQLite database before replacing
-local data. Backups from a newer database schema are rejected instead of risking data
-corruption. After a successful restore, the app restarts so all Room DAOs and flows are
-recreated against the restored database.
+**Merge backup file** validates the backup container and SQLite database before importing
+it. Existing titles on the current phone are kept; only records that are not already present
+are added from the backup. Movies and Series are matched by their stored provider IDs, Books
+and Recipes by their stored keys, watched episodes by their composite episode key, and Games
+by normalized name because game row IDs are local to each device.
+
+The importer accepts both the current ZIP layout (`database/phils_osophy.db`) and the legacy
+root-level layout (`phils_osophy.db`). Backups from a newer database schema are rejected
+instead of risking data corruption. After a successful merge, the app restarts so all Room
+DAOs and flows reload the union of the current and imported data.
+
+Existing matching records are intentionally not overwritten, so current-device ratings,
+favorites, notes, progress, status, and other edits win over older backup copies.
 
 Keep Android Auto Backup enabled as a secondary recovery mechanism, but keep at least one
 recent portable backup outside the phone for deterministic recovery.
