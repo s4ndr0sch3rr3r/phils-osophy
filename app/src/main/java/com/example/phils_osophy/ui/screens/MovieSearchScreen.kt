@@ -84,6 +84,7 @@ private val MovieSearchSortOptions = listOf(
 fun MovieSearchScreen(
     savedMovies: List<SavedMovieEntity>,
     onAddMovie: (MovieDto) -> Unit,
+    onAddManualMovie: (ManualMetadataValues) -> Unit,
     onMovieClick: (Int) -> Unit,
     onFavoriteClick: (movieId: Int, isFavorite: Boolean) -> Unit,
     onBackClick: () -> Unit
@@ -100,6 +101,7 @@ fun MovieSearchScreen(
     var hasSearched by remember { mutableStateOf(false) }
     var showFavoritesOnly by remember { mutableStateOf(false) }
     var isSearchBarVisible by remember { mutableStateOf(true) }
+    var showManualAddDialog by remember { mutableStateOf(false) }
     var errorMessage by remember {
         mutableStateOf<String?>(null)
     }
@@ -386,8 +388,33 @@ fun MovieSearchScreen(
                         Text("No movies found.")
                     }
                 }
+
+                if (!showFavoritesOnly && !isLoading) {
+                    item(key = "movies-manual-add") {
+                        Button(
+                            onClick = { showManualAddDialog = true },
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Text("Can't find it? Add movie manually")
+                        }
+                    }
+                }
             }
         }
+    }
+
+    if (showManualAddDialog) {
+        ManualMetadataDialog(
+            kind = ManualMediaKind.MOVIE,
+            initialValues = ManualMetadataValues(title = cleanQuery),
+            dialogTitle = "Add movie manually",
+            confirmLabel = "Add movie",
+            onConfirm = { values ->
+                onAddManualMovie(values)
+                showManualAddDialog = false
+            },
+            onCancel = { showManualAddDialog = false }
+        )
     }
 }
 

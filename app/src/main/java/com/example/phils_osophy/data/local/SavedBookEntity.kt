@@ -27,7 +27,11 @@ data class SavedBookEntity(
     @ColumnInfo(defaultValue = "''")
     val note: String = "",
     @ColumnInfo(defaultValue = "0")
-    val updatedAtEpochMillis: Long = addedAtEpochMillis
+    val updatedAtEpochMillis: Long = addedAtEpochMillis,
+    @ColumnInfo(defaultValue = "''")
+    val description: String = "",
+    @ColumnInfo(defaultValue = "0")
+    val pageCount: Int = 0
 )
 
 enum class BookStatus {
@@ -50,7 +54,9 @@ fun BookDto.toSavedBookEntity(
     isFavorite: Boolean = false,
     userRating: Int = 0,
     note: String = "",
-    updatedAtEpochMillis: Long = addedAtEpochMillis
+    updatedAtEpochMillis: Long = addedAtEpochMillis,
+    description: String = "",
+    pageCount: Int = 0
 ): SavedBookEntity {
     val isFinished = status == BookStatus.FINISHED
 
@@ -72,6 +78,8 @@ fun BookDto.toSavedBookEntity(
         },
         userRating = userRating.coerceIn(0, 10),
         note = note.trim(),
-        updatedAtEpochMillis = updatedAtEpochMillis
+        updatedAtEpochMillis = updatedAtEpochMillis,
+        description = description.trim(),
+        pageCount = pageCount.coerceAtLeast(0)
     )
 }

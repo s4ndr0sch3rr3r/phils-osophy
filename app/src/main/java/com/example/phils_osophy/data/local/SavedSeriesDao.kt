@@ -43,6 +43,26 @@ interface SavedSeriesDao {
     @Insert(onConflict = OnConflictStrategy.IGNORE)
     suspend fun insert(series: SavedSeriesEntity)
 
+    @Query("SELECT COALESCE(MIN(id), 0) - 1 FROM saved_series WHERE id <= 0")
+    suspend fun nextManualId(): Int
+
+    @Query(
+        "UPDATE saved_series SET " +
+            "name = :name, overview = :overview, firstAirDate = :firstAirDate, " +
+            "episodeRuntimeMinutes = :episodeRuntimeMinutes, " +
+            "addedAtEpochMillis = :addedAtEpochMillis, " +
+            "updatedAtEpochMillis = CAST(strftime('%s', 'now') AS INTEGER) * 1000 " +
+            "WHERE id = :seriesId"
+    )
+    suspend fun updateMetadata(
+        seriesId: Int,
+        name: String,
+        overview: String,
+        firstAirDate: String,
+        episodeRuntimeMinutes: Int,
+        addedAtEpochMillis: Long
+    )
+
     @Query(
         "UPDATE saved_series " +
             "SET status = :status, " +

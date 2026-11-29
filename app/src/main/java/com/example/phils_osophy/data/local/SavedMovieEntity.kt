@@ -24,7 +24,9 @@ data class SavedMovieEntity(
     val isFavorite: Boolean,
     val watchedAtEpochMillis: Long? = null,
     @ColumnInfo(defaultValue = "0")
-    val updatedAtEpochMillis: Long = addedAtEpochMillis
+    val updatedAtEpochMillis: Long = addedAtEpochMillis,
+    @ColumnInfo(defaultValue = "0")
+    val runtimeMinutes: Int = 0
 )
 
 fun MovieDto.toSavedMovieEntity(
@@ -33,7 +35,8 @@ fun MovieDto.toSavedMovieEntity(
     note: String = "",
     isFavorite: Boolean = false,
     watchedAtEpochMillis: Long? = System.currentTimeMillis(),
-    updatedAtEpochMillis: Long = addedAtEpochMillis
+    updatedAtEpochMillis: Long = addedAtEpochMillis,
+    runtimeMinutes: Int = 0
 ): SavedMovieEntity =
     SavedMovieEntity(
         id = id,
@@ -47,7 +50,8 @@ fun MovieDto.toSavedMovieEntity(
         note = note,
         isFavorite = isFavorite,
         watchedAtEpochMillis = watchedAtEpochMillis,
-        updatedAtEpochMillis = updatedAtEpochMillis
+        updatedAtEpochMillis = updatedAtEpochMillis,
+        runtimeMinutes = runtimeMinutes.coerceAtLeast(0)
     )
 
 fun SavedMovieEntity.toMovieDto(): MovieDto =

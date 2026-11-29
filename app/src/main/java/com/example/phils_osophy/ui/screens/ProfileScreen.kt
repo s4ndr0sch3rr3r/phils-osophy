@@ -724,14 +724,22 @@ private suspend fun calculateProfileTimeStats(
 
     val movieRuntimeRequests = movies.map { movie ->
         async(Dispatchers.IO) {
-            requestSemaphore.withPermit {
-                loadMovieRuntimeMinutes(movie.id)
+            if (movie.runtimeMinutes > 0) {
+                movie.runtimeMinutes.toLong()
+            } else {
+                requestSemaphore.withPermit {
+                    loadMovieRuntimeMinutes(movie.id)
+                }
             }
         }
     }
+    val seriesById = series.associateBy { savedSeries -> savedSeries.id }
     val seriesRuntimeRequests = watchedBySeries.map { (seriesId, watchedCount) ->
         async(Dispatchers.IO) {
-            val averageRuntime = requestSemaphore.withPermit {
+            val storedRuntime = seriesById[seriesId]
+                ?.episodeRuntimeMinutes
+                ?.takeIf { runtime -> runtime > 0 }
+            val averageRuntime = storedRuntime ?: requestSemaphore.withPermit {
                 loadSeriesEpisodeRuntimeMinutes(seriesId)
             }
             watchedCount.toLong() * averageRuntime.toLong()

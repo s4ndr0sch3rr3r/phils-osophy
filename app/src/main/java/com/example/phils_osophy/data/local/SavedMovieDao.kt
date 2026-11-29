@@ -21,6 +21,25 @@ interface SavedMovieDao {
     @Insert(onConflict = OnConflictStrategy.IGNORE)
     suspend fun insert(movie: SavedMovieEntity)
 
+    @Query("SELECT COALESCE(MIN(id), 0) - 1 FROM saved_movies WHERE id <= 0")
+    suspend fun nextManualId(): Int
+
+    @Query(
+        "UPDATE saved_movies SET " +
+            "title = :title, overview = :overview, releaseDate = :releaseDate, " +
+            "runtimeMinutes = :runtimeMinutes, addedAtEpochMillis = :addedAtEpochMillis, " +
+            "updatedAtEpochMillis = CAST(strftime('%s', 'now') AS INTEGER) * 1000 " +
+            "WHERE id = :movieId"
+    )
+    suspend fun updateMetadata(
+        movieId: Int,
+        title: String,
+        overview: String,
+        releaseDate: String,
+        runtimeMinutes: Int,
+        addedAtEpochMillis: Long
+    )
+
     @Query(
         "UPDATE saved_movies " +
             "SET isFavorite = :isFavorite, " +

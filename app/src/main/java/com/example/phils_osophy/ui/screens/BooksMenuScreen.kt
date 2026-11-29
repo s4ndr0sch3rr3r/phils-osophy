@@ -71,6 +71,7 @@ import com.example.phils_osophy.ui.components.LibrarySortOption
 import com.example.phils_osophy.ui.components.rememberLibrarySortSelection
 import com.example.phils_osophy.ui.util.formatStoredDate
 import kotlinx.coroutines.CancellationException
+import java.util.UUID
 import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
 
@@ -214,6 +215,19 @@ fun BooksMenuScreen(
                 onSaveComment = { comment ->
                     updateComment(selectedBook.key, comment)
                 },
+                onSaveMetadata = { values ->
+                    coroutineScope.launch {
+                        savedBookDao.updateMetadata(
+                            bookKey = selectedBook.key,
+                            title = values.title,
+                            authors = values.creators,
+                            description = values.description,
+                            firstPublishYear = values.releaseDate.toIntOrNull(),
+                            pageCount = values.length,
+                            addedAtEpochMillis = values.addedAtEpochMillis
+                        )
+                    }
+                },
                 onRemove = {
                     coroutineScope.launch {
                         savedBookDao.deleteByKey(selectedBook.key)
@@ -234,6 +248,27 @@ fun BooksMenuScreen(
             coroutineScope.launch {
                 savedBookDao.insert(
                     book.toSavedBookEntity(status = status)
+                )
+            }
+        },
+        onAddManualBook = { values ->
+            coroutineScope.launch {
+                savedBookDao.insert(
+                    SavedBookEntity(
+                        key = "manual:${UUID.randomUUID()}",
+                        title = values.title,
+                        authors = values.creators,
+                        firstPublishYear = values.releaseDate.toIntOrNull(),
+                        coverId = null,
+                        editionCount = 0,
+                        addedAtEpochMillis = values.addedAtEpochMillis,
+                        status = BookStatus.TO_READ.name,
+                        isFavorite = false,
+                        readingProgressPercent = 0,
+                        finishedAtEpochMillis = null,
+                        description = values.description,
+                        pageCount = values.length
+                    )
                 )
             }
         },
@@ -259,6 +294,7 @@ private fun BookLibraryScreen(
     toReadBooks: List<SavedBookEntity>,
     abandonedBooks: List<SavedBookEntity>,
     onAddBook: (BookDto, BookStatus) -> Unit,
+    onAddManualBook: (ManualMetadataValues) -> Unit,
     onBookClick: (String) -> Unit,
     onFavoriteClick: (bookKey: String, isFavorite: Boolean) -> Unit,
     onBackClick: () -> Unit
@@ -279,6 +315,7 @@ private fun BookLibraryScreen(
     var isSearchBarVisible by remember { mutableStateOf(true) }
     var errorMessage by remember { mutableStateOf<String?>(null) }
     var pendingBook by remember { mutableStateOf<BookDto?>(null) }
+    var showManualAddDialog by remember { mutableStateOf(false) }
     val expandedBookSections = remember {
         mutableStateMapOf<String, Boolean>()
     }
@@ -600,8 +637,33 @@ private fun BookLibraryScreen(
                         Text("No books found.")
                     }
                 }
+
+                if (!showFavoritesOnly && !isLoading) {
+                    item(key = "books-manual-add") {
+                        Button(
+                            onClick = { showManualAddDialog = true },
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Text("Can't find it? Add book manually")
+                        }
+                    }
+                }
             }
         }
+    }
+
+    if (showManualAddDialog) {
+        ManualMetadataDialog(
+            kind = ManualMediaKind.BOOK,
+            initialValues = ManualMetadataValues(title = cleanQuery),
+            dialogTitle = "Add book manually",
+            confirmLabel = "Add book",
+            onConfirm = { values ->
+                onAddManualBook(values)
+                showManualAddDialog = false
+            },
+            onCancel = { showManualAddDialog = false }
+        )
     }
 
     pendingBook?.let { book ->
@@ -910,6 +972,7 @@ private fun BookAddDialog(
 private fun BookManageDialog(
     book: SavedBookEntity,
     onSave: (status: BookStatus, progress: Int) -> Unit,
+    onEditInfo: () -> Unit,
     onChangeComment: () -> Unit,
     onRemove: () -> Unit,
     onCancel: () -> Unit
@@ -978,6 +1041,9 @@ private fun BookManageDialog(
                 )
 
                 Spacer(modifier = Modifier.height(12.dp))
+                TextButton(onClick = onEditInfo) {
+                    Text("Edit information")
+                }
                 TextButton(onClick = onChangeComment) {
                     Text(
                         if (book.note.isBlank()) {
@@ -1047,6 +1113,7 @@ private fun BookDetailScreen(
     onSaveReadingState: (status: BookStatus, progress: Int) -> Unit,
     onChangeRating: (Int) -> Unit,
     onSaveComment: (String) -> Unit,
+    onSaveMetadata: (ManualMetadataValues) -> Unit,
     onRemove: () -> Unit
 ) {
     BackHandler(onBack = onBackClick)
@@ -1054,6 +1121,9 @@ private fun BookDetailScreen(
         mutableStateOf(false)
     }
     var showCommentDialog by remember(book.key) {
+        mutableStateOf(false)
+    }
+    var showEditMetadataDialog by remember(book.key) {
         mutableStateOf(false)
     }
 
@@ -1111,6 +1181,16 @@ private fun BookDetailScreen(
                         )
                     }
                 }
+                if (book.description.isNotBlank()) {
+                    item {
+                        Spacer(modifier = Modifier.height(16.dp))
+                        Text(
+                            text = book.description,
+                            modifier = Modifier.fillMaxWidth(),
+                            style = MaterialTheme.typography.bodyLarge
+                        )
+                    }
+                }
                 item {
                     Spacer(modifier = Modifier.height(24.dp))
                     Text(
@@ -1154,6 +1234,14 @@ private fun BookDetailScreen(
                         label = "Editions",
                         value = book.editionCount.toString()
                     )
+                }
+                if (book.pageCount > 0) {
+                    item {
+                        DetailLine(
+                            label = "Pages",
+                            value = book.pageCount.toString()
+                        )
+                    }
                 }
                 item {
                     DetailLine(
@@ -1223,6 +1311,10 @@ private fun BookDetailScreen(
                 onSaveReadingState(status, progress)
                 showManageDialog = false
             },
+            onEditInfo = {
+                showManageDialog = false
+                showEditMetadataDialog = true
+            },
             onChangeComment = {
                 showManageDialog = false
                 showCommentDialog = true
@@ -1234,6 +1326,27 @@ private fun BookDetailScreen(
             onCancel = {
                 showManageDialog = false
             }
+        )
+    }
+
+    if (showEditMetadataDialog) {
+        ManualMetadataDialog(
+            kind = ManualMediaKind.BOOK,
+            initialValues = ManualMetadataValues(
+                title = book.title,
+                creators = book.authors,
+                description = book.description,
+                releaseDate = book.firstPublishYear?.toString().orEmpty(),
+                length = book.pageCount,
+                addedAtEpochMillis = book.addedAtEpochMillis
+            ),
+            dialogTitle = "Edit book information",
+            confirmLabel = "Save",
+            onConfirm = { values ->
+                onSaveMetadata(values)
+                showEditMetadataDialog = false
+            },
+            onCancel = { showEditMetadataDialog = false }
         )
     }
 

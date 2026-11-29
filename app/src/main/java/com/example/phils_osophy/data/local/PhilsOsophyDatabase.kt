@@ -7,7 +7,7 @@ import androidx.room.RoomDatabase
 import androidx.room.migration.Migration
 import androidx.sqlite.db.SupportSQLiteDatabase
 
-const val PHILS_OSOPHY_DATABASE_VERSION = 17
+const val PHILS_OSOPHY_DATABASE_VERSION = 18
 
 @Database(
     entities = [
@@ -344,6 +344,27 @@ abstract class PhilsOsophyDatabase : RoomDatabase() {
             }
         }
 
+        private val migration17To18 = object : Migration(17, 18) {
+            override fun migrate(database: SupportSQLiteDatabase) {
+                database.execSQL(
+                    "ALTER TABLE saved_movies ADD COLUMN runtimeMinutes " +
+                        "INTEGER NOT NULL DEFAULT 0"
+                )
+                database.execSQL(
+                    "ALTER TABLE saved_series ADD COLUMN episodeRuntimeMinutes " +
+                        "INTEGER NOT NULL DEFAULT 0"
+                )
+                database.execSQL(
+                    "ALTER TABLE saved_books ADD COLUMN description " +
+                        "TEXT NOT NULL DEFAULT ''"
+                )
+                database.execSQL(
+                    "ALTER TABLE saved_books ADD COLUMN pageCount " +
+                        "INTEGER NOT NULL DEFAULT 0"
+                )
+            }
+        }
+
         fun getInstance(context: Context): PhilsOsophyDatabase =
             instance ?: synchronized(this) {
                 instance ?: Room.databaseBuilder(
@@ -367,7 +388,8 @@ abstract class PhilsOsophyDatabase : RoomDatabase() {
                         migration13To14,
                         migration14To15,
                         migration15To16,
-                        migration16To17
+                        migration16To17,
+                        migration17To18
                     )
                     .build()
                     .also { database ->

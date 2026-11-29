@@ -107,6 +107,9 @@ fun SeriesDetailScreen(
     var showManageDialog by remember(series.id) {
         mutableStateOf(false)
     }
+    var showEditMetadataDialog by remember(series.id) {
+        mutableStateOf(false)
+    }
     var expandedSeasonNumber by remember(series.id) {
         mutableStateOf<Int?>(null)
     }
@@ -144,9 +147,16 @@ fun SeriesDetailScreen(
     val coroutineScope = rememberCoroutineScope()
 
     LaunchedEffect(series.id) {
-        isLoading = true
         errorMessage = null
+        details = null
+        expandedSeasonNumber = null
 
+        if (series.id <= 0) {
+            isLoading = false
+            return@LaunchedEffect
+        }
+
+        isLoading = true
         try {
             details = TmdbClient.api.getSeriesDetails(series.id)
             expandedSeasonNumber = details
@@ -180,10 +190,7 @@ fun SeriesDetailScreen(
         }
     }
 
-    val title = details
-        ?.name
-        ?.takeIf { name -> name.isNotBlank() }
-        ?: series.name
+    val title = series.name
     val imagePath = details?.backdropPath
         ?: details?.posterPath
         ?: series.posterPath
@@ -300,6 +307,10 @@ fun SeriesDetailScreen(
     if (showManageDialog) {
         SeriesDetailManageDialog(
             series = series,
+            onEditInfo = {
+                showManageDialog = false
+                showEditMetadataDialog = true
+            },
             onSave = { status ->
                 onStatusChange(status)
                 if (status == SeriesStatus.FINISHED) {
@@ -314,6 +325,35 @@ fun SeriesDetailScreen(
                 showManageDialog = false
             },
             onCancel = { showManageDialog = false }
+        )
+    }
+
+    if (showEditMetadataDialog) {
+        ManualMetadataDialog(
+            kind = ManualMediaKind.SERIES,
+            initialValues = ManualMetadataValues(
+                title = series.name,
+                description = series.overview,
+                releaseDate = series.firstAirDate,
+                length = series.episodeRuntimeMinutes,
+                addedAtEpochMillis = series.addedAtEpochMillis
+            ),
+            dialogTitle = "Edit series information",
+            confirmLabel = "Save",
+            onConfirm = { values ->
+                coroutineScope.launch {
+                    database.savedSeriesDao().updateMetadata(
+                        seriesId = series.id,
+                        name = values.title,
+                        overview = values.description,
+                        firstAirDate = values.releaseDate,
+                        episodeRuntimeMinutes = values.length,
+                        addedAtEpochMillis = values.addedAtEpochMillis
+                    )
+                }
+                showEditMetadataDialog = false
+            },
+            onCancel = { showEditMetadataDialog = false }
         )
     }
 }
@@ -434,6 +474,7 @@ private fun SeriesHero(
 @Composable
 private fun SeriesDetailManageDialog(
     series: SavedSeriesEntity,
+    onEditInfo: () -> Unit,
     onSave: (SeriesStatus) -> Unit,
     onRemove: () -> Unit,
     onCancel: () -> Unit
@@ -465,6 +506,9 @@ private fun SeriesDetailManageDialog(
                     }
                 }
                 Spacer(modifier = Modifier.height(8.dp))
+                TextButton(onClick = onEditInfo) {
+                    Text("Edit information")
+                }
                 TextButton(onClick = onRemove) {
                     Text(
                         text = "Remove series",
@@ -518,12 +562,12 @@ private fun SeriesInfoTab(
 
         item {
             Text(
-                text = details
-                    ?.overview
-                    ?.takeIf { overview -> overview.isNotBlank() }
-                    ?: series.overview.ifBlank {
-                        "No series information available."
-                    },
+                text = series.overview.ifBlank {
+                    details
+                        ?.overview
+                        ?.takeIf { overview -> overview.isNotBlank() }
+                        ?: "No series information available."
+                },
                 style = MaterialTheme.typography.bodyLarge
             )
         }
@@ -937,6 +981,11 @@ private fun seriesHeroMetadataLines(
     val watched = totalEpisodeCount
         ?.let { total -> "$normalizedWatchedCount/$total watched" }
         ?: "$normalizedWatchedCount watched"
+    val runtime = series.episodeRuntimeMinutes
+        .takeIf { minutes -> minutes > 0 }
+        ?: details?.episodeRunTime?.firstOrNull { minutes -> minutes > 0 }
+    val runtimeLabel = runtime?.let { minutes -> "$minutes min episodes" }
+        ?: "Runtime unknown"
     val completed = completedAtEpochMillis
         ?.let { timestamp -> "Completed ${formatStoredDate(timestamp)}" }
         ?: "Not completed"
@@ -946,7 +995,7 @@ private fun seriesHeroMetadataLines(
         ?: seriesStatusLabel(SeriesStatus.fromStorage(series.status))
 
     return listOf(
-        "$genres • $seasons • $episodes",
+        "$genres • $seasons • $episodes • $runtimeLabel",
         "${seriesTmdbRating(details, series)} • Released ${seriesFirstAired(details, series)}",
         watched,
         "Added ${formatStoredDate(series.addedAtEpochMillis)}",
@@ -957,10 +1006,12 @@ private fun seriesHeroMetadataLines(
 private fun seriesFirstAired(
     details: SeriesDetailsDto?,
     series: SavedSeriesEntity
-): String = details
-    ?.firstAirDate
-    ?.takeIf { date -> date.isNotBlank() }
-    ?: series.firstAirDate.ifBlank { "Unknown release date" }
+): String = series.firstAirDate
+    .takeIf { date -> date.isNotBlank() }
+    ?: details
+        ?.firstAirDate
+        ?.takeIf { date -> date.isNotBlank() }
+    ?: "Unknown release date"
 
 private fun seriesTmdbRating(
     details: SeriesDetailsDto?,
