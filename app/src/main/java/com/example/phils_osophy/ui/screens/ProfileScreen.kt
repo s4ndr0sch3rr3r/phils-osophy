@@ -234,70 +234,70 @@ fun ProfileScreen(
     }
 
     pendingRestoreUri?.let { restoreUri ->
-    AlertDialog(
-        onDismissRequest = {
-            if (!isPortableBackupBusy) {
-                pendingRestoreUri = null
-            }
-        },
-        title = {
-            Text("Restore backup?")
-        },
-        text = {
-            Text(
-                "This replaces the library currently stored on this phone. " +
-                    "The app restarts automatically after a successful restore."
-            )
-        },
-        confirmButton = {
-            Button(
-                onClick = {
-                    coroutineScope.launch {
-                        isPortableBackupBusy = true
-                        portableBackupMessage = "Restoring backup…"
-                        portableBackupFailed = false
-
-                        val result = PortableBackupManager.restoreBackup(
-                            context = context,
-                            source = restoreUri
-                        )
-
-                        pendingRestoreUri = null
-                        portableBackupFailed = result.isFailure
-                        portableBackupMessage = result.fold(
-                            onSuccess = {
-                                "Restore complete. Restarting app…"
-                            },
-                            onFailure = { error ->
-                                error.localizedMessage ?: "Restore failed."
-                            }
-                        )
-
-                        if (result.isSuccess) {
-                            delay(250)
-                            PortableBackupManager.restartApplication(context)
-                        } else {
-                            isPortableBackupBusy = false
-                        }
-                    }
-                },
-                enabled = !isPortableBackupBusy
-            ) {
-                Text("Replace and restore")
-            }
-        },
-        dismissButton = {
-            TextButton(
-                onClick = {
+        AlertDialog(
+            onDismissRequest = {
+                if (!isPortableBackupBusy) {
                     pendingRestoreUri = null
-                },
-                enabled = !isPortableBackupBusy
-            ) {
-                Text("Cancel")
+                }
+            },
+            title = {
+                Text("Restore backup?")
+            },
+            text = {
+                Text(
+                    "This replaces the library currently stored on this phone. " +
+                        "The app restarts automatically after a successful restore."
+                )
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        coroutineScope.launch {
+                            isPortableBackupBusy = true
+                            portableBackupMessage = "Restoring backup…"
+                            portableBackupFailed = false
+    
+                            val result = PortableBackupManager.restoreBackup(
+                                context = context,
+                                source = restoreUri
+                            )
+    
+                            pendingRestoreUri = null
+                            portableBackupFailed = result.isFailure
+                            portableBackupMessage = result.fold(
+                                onSuccess = {
+                                    "Restore complete. Restarting app…"
+                                },
+                                onFailure = { error ->
+                                    error.localizedMessage ?: "Restore failed."
+                                }
+                            )
+    
+                            if (result.isSuccess) {
+                                delay(250)
+                                PortableBackupManager.restartApplication(context)
+                            } else {
+                                isPortableBackupBusy = false
+                            }
+                        }
+                    },
+                    enabled = !isPortableBackupBusy
+                ) {
+                    Text("Replace and restore")
+                }
+            },
+            dismissButton = {
+                TextButton(
+                    onClick = {
+                        pendingRestoreUri = null
+                    },
+                    enabled = !isPortableBackupBusy
+                ) {
+                    Text("Cancel")
+                }
             }
-        }
-    )
-}
+        )
+    }
 
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
@@ -416,26 +416,26 @@ fun ProfileScreen(
         }
 
         item {
-    PortableBackupCard(
-        isBusy = isPortableBackupBusy,
-        message = portableBackupMessage,
-        failed = portableBackupFailed,
-        onExport = {
-            exportBackupPicker.launch(
-                "phil-osophy-${LocalDate.now()}" +
-                    PortableBackupManager.FILE_EXTENSION
-            )
-        },
-        onRestore = {
-            restoreBackupPicker.launch(
-                arrayOf(
-                    PortableBackupManager.MIME_TYPE,
-                    "application/octet-stream"
-                )
+            PortableBackupCard(
+                isBusy = isPortableBackupBusy,
+                message = portableBackupMessage,
+                failed = portableBackupFailed,
+                onExport = {
+                    exportBackupPicker.launch(
+                        "phil-osophy-${LocalDate.now()}" +
+                            PortableBackupManager.FILE_EXTENSION
+                    )
+                },
+                onRestore = {
+                    restoreBackupPicker.launch(
+                        arrayOf(
+                            PortableBackupManager.MIME_TYPE,
+                            "application/octet-stream"
+                        )
+                    )
+                }
             )
         }
-    )
-}
 
         item {
             TvTimeBackupCard(
