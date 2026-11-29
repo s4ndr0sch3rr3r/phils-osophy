@@ -4,6 +4,8 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
@@ -68,7 +70,9 @@ fun ManualMetadataDialog(
         onDismissRequest = onCancel,
         title = { Text(dialogTitle) },
         text = {
-            Column {
+            Column(
+                modifier = Modifier.verticalScroll(rememberScrollState())
+            ) {
                 OutlinedTextField(
                     value = title,
                     onValueChange = { title = it },
@@ -120,7 +124,7 @@ fun ManualMetadataDialog(
                 OutlinedTextField(
                     value = length,
                     onValueChange = { value ->
-                        length = value.filter(Char::isDigit)
+                        length = value.filter { character -> character.isDigit() }
                     },
                     modifier = Modifier.fillMaxWidth(),
                     label = {
