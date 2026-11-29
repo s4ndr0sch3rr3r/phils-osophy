@@ -563,7 +563,12 @@ fun App() {
                                     name = name,
                                     hoursPlayedMinutes = hoursPlayedMinutes,
                                     playerCount = playerCount,
-                                    isFinished = isFinished
+                                    isFinished = isFinished,
+                                    finishedAtEpochMillis = if (isFinished) {
+                                        System.currentTimeMillis()
+                                    } else {
+                                        null
+                                    }
                                 )
                             )
                         }
