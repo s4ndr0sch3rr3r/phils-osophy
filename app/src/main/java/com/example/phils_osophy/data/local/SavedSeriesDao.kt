@@ -87,6 +87,13 @@ interface SavedSeriesDao {
         note: String
     )
 
+    @Query(
+        "UPDATE saved_series SET " +
+            "updatedAtEpochMillis = CAST(strftime('%s', 'now') AS INTEGER) * 1000 " +
+            "WHERE id = :seriesId"
+    )
+    suspend fun touch(seriesId: Int)
+
     @Query("DELETE FROM saved_series WHERE id = :seriesId")
     suspend fun deleteById(seriesId: Int)
 }
