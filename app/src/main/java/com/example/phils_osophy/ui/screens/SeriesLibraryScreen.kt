@@ -102,6 +102,7 @@ fun SeriesLibraryScreen(
     stoppedSeries: List<SavedSeriesEntity>,
     watchedEpisodes: List<WatchedEpisodeEntity>,
     onAddSeries: (SeriesDto, SeriesStatus) -> Unit,
+    onAddManualSeries: (ManualMetadataValues) -> Unit,
     onSeriesClick: (Int) -> Unit,
     onFavoriteClick: (seriesId: Int, isFavorite: Boolean) -> Unit,
     onBackClick: () -> Unit
@@ -122,6 +123,7 @@ fun SeriesLibraryScreen(
     var isSearchBarVisible by remember { mutableStateOf(true) }
     var errorMessage by remember { mutableStateOf<String?>(null) }
     var pendingSeries by remember { mutableStateOf<SeriesDto?>(null) }
+    var showManualAddDialog by remember { mutableStateOf(false) }
     val expandedSeriesSections = remember {
         mutableStateMapOf<String, Boolean>()
     }
@@ -463,8 +465,33 @@ fun SeriesLibraryScreen(
                         Text("No series found.")
                     }
                 }
+
+                if (!showFavoritesOnly && !isLoading) {
+                    item(key = "series-manual-add") {
+                        Button(
+                            onClick = { showManualAddDialog = true },
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Text("Can't find it? Add series manually")
+                        }
+                    }
+                }
             }
         }
+    }
+
+    if (showManualAddDialog) {
+        ManualMetadataDialog(
+            kind = ManualMediaKind.SERIES,
+            initialValues = ManualMetadataValues(title = cleanQuery),
+            dialogTitle = "Add series manually",
+            confirmLabel = "Add series",
+            onConfirm = { values ->
+                onAddManualSeries(values)
+                showManualAddDialog = false
+            },
+            onCancel = { showManualAddDialog = false }
+        )
     }
 
     pendingSeries?.let { series ->
