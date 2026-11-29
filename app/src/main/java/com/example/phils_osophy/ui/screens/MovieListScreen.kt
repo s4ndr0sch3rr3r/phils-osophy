@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
@@ -43,11 +44,29 @@ import coil3.request.ImageRequest
 import coil3.request.crossfade
 import com.example.phils_osophy.data.local.SavedMovieEntity
 import com.example.phils_osophy.ui.components.FavoriteIcon
+import com.example.phils_osophy.ui.components.LibrarySortMenu
+import com.example.phils_osophy.ui.components.LibrarySortOption
+import com.example.phils_osophy.ui.components.rememberLibrarySortSelection
 
 private const val TMDB_POSTER_BASE_URL =
     "https://image.tmdb.org/t/p/w342"
 
 private val FavoriteColor = Color(0xFFE53935)
+
+private val MovieSortOptions = listOf(
+    LibrarySortOption("added_desc", "Date added · newest"),
+    LibrarySortOption("added_asc", "Date added · oldest"),
+    LibrarySortOption("watched_desc", "Watched · newest"),
+    LibrarySortOption("watched_asc", "Watched · oldest"),
+    LibrarySortOption("release_desc", "Release date · newest"),
+    LibrarySortOption("release_asc", "Release date · oldest"),
+    LibrarySortOption("name_asc", "Name · A–Z"),
+    LibrarySortOption("name_desc", "Name · Z–A"),
+    LibrarySortOption("rating_desc", "Your rating · highest"),
+    LibrarySortOption("rating_asc", "Your rating · lowest"),
+    LibrarySortOption("tmdb_desc", "TMDB rating · highest"),
+    LibrarySortOption("favorites", "Favorites first")
+)
 
 @Composable
 fun MovieListScreen(
@@ -56,6 +75,14 @@ fun MovieListScreen(
     onFavoriteClick: (movieId: Int, isFavorite: Boolean) -> Unit,
     onBackClick: () -> Unit
 ) {
+    var sortKey by rememberLibrarySortSelection(
+        preferenceKey = "movies",
+        defaultKey = "added_desc"
+    )
+    val sortedMovies = remember(movies, sortKey) {
+        sortMovies(movies, sortKey)
+    }
+
     Column(
         modifier = Modifier
             .fillMaxSize()
@@ -66,16 +93,28 @@ fun MovieListScreen(
             Text("← Back")
         }
 
-        Text(
-            text = "My movie list",
-            modifier = Modifier.padding(horizontal = 8.dp),
-            style = MaterialTheme.typography.headlineMedium
-        )
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 8.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(
+                text = "My movie list",
+                modifier = Modifier.weight(1f),
+                style = MaterialTheme.typography.headlineMedium
+            )
+            LibrarySortMenu(
+                selectedKey = sortKey,
+                options = MovieSortOptions,
+                onSelected = { sortKey = it }
+            )
+        }
 
         Spacer(modifier = Modifier.height(12.dp))
 
         SavedMovieGrid(
-            movies = movies,
+            movies = sortedMovies,
             onMovieClick = onMovieClick,
             onFavoriteClick = onFavoriteClick,
             modifier = Modifier.fillMaxSize()
@@ -229,4 +268,56 @@ private fun MoviePosterTile(
 
         MediaCardTitle(title = movie.title)
     }
+}
+
+
+private fun sortMovies(
+    movies: List<SavedMovieEntity>,
+    sortKey: String
+): List<SavedMovieEntity> = when (sortKey) {
+    "added_asc" -> movies.sortedWith(
+        compareBy<SavedMovieEntity> { it.addedAtEpochMillis }
+            .thenBy { it.title.lowercase() }
+    )
+    "watched_desc" -> movies.sortedWith(
+        compareByDescending<SavedMovieEntity> {
+            it.watchedAtEpochMillis ?: Long.MIN_VALUE
+        }.thenBy { it.title.lowercase() }
+    )
+    "watched_asc" -> movies.sortedWith(
+        compareBy<SavedMovieEntity> {
+            it.watchedAtEpochMillis ?: Long.MAX_VALUE
+        }.thenBy { it.title.lowercase() }
+    )
+    "release_desc" -> movies.sortedWith(
+        compareByDescending<SavedMovieEntity> { it.releaseDate }
+            .thenBy { it.title.lowercase() }
+    )
+    "release_asc" -> movies.sortedWith(
+        compareBy<SavedMovieEntity> {
+            it.releaseDate.takeIf(String::isNotBlank) ?: "9999-99-99"
+        }.thenBy { it.title.lowercase() }
+    )
+    "name_asc" -> movies.sortedBy { it.title.lowercase() }
+    "name_desc" -> movies.sortedByDescending { it.title.lowercase() }
+    "rating_desc" -> movies.sortedWith(
+        compareByDescending<SavedMovieEntity> { it.userRating }
+            .thenBy { it.title.lowercase() }
+    )
+    "rating_asc" -> movies.sortedWith(
+        compareBy<SavedMovieEntity> { it.userRating }
+            .thenBy { it.title.lowercase() }
+    )
+    "tmdb_desc" -> movies.sortedWith(
+        compareByDescending<SavedMovieEntity> { it.voteAverage }
+            .thenBy { it.title.lowercase() }
+    )
+    "favorites" -> movies.sortedWith(
+        compareByDescending<SavedMovieEntity> { it.isFavorite }
+            .thenByDescending { it.addedAtEpochMillis }
+    )
+    else -> movies.sortedWith(
+        compareByDescending<SavedMovieEntity> { it.addedAtEpochMillis }
+            .thenBy { it.title.lowercase() }
+    )
 }
