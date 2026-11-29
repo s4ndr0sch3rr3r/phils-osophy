@@ -45,7 +45,11 @@ interface SavedSeriesDao {
 
     @Query(
         "UPDATE saved_series " +
-            "SET status = :status " +
+            "SET status = :status, " +
+            "finishedAtEpochMillis = CASE " +
+            "WHEN :status = 'FINISHED' THEN COALESCE(" +
+            "finishedAtEpochMillis, CAST(strftime('%s', 'now') AS INTEGER) * 1000) " +
+            "ELSE NULL END " +
             "WHERE id = :seriesId"
     )
     suspend fun updateStatus(
