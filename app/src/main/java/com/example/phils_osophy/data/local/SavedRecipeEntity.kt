@@ -25,7 +25,9 @@ data class SavedRecipeEntity(
     val ingredients: String = "",
     @ColumnInfo(defaultValue = "''")
     val cookingSteps: String = "",
-    val finishedAtEpochMillis: Long? = null
+    val finishedAtEpochMillis: Long? = null,
+    @ColumnInfo(defaultValue = "0")
+    val updatedAtEpochMillis: Long = addedAtEpochMillis
 )
 
 enum class RecipeStatus {
@@ -59,6 +61,7 @@ fun createSavedRecipeEntity(
             System.currentTimeMillis()
         } else {
             null
-        }
+        },
+        updatedAtEpochMillis = addedAtEpochMillis
     )
 }
