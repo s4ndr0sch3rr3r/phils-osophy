@@ -84,11 +84,14 @@ private val FinishedGreen = Color(0xFF2E7D32)
 private val GameSortOptions = listOf(
     LibrarySortOption("added_desc", "Date added · newest"),
     LibrarySortOption("added_asc", "Date added · oldest"),
+    LibrarySortOption("updated_desc", "Updated · newest"),
+    LibrarySortOption("updated_asc", "Updated · oldest"),
     LibrarySortOption("finished_desc", "Finished · newest"),
     LibrarySortOption("finished_asc", "Finished · oldest"),
     LibrarySortOption("name_asc", "Name · A–Z"),
     LibrarySortOption("name_desc", "Name · Z–A"),
     LibrarySortOption("rating_desc", "Your rating · highest"),
+    LibrarySortOption("rating_asc", "Your rating · lowest"),
     LibrarySortOption("hours_desc", "Hours played · highest"),
     LibrarySortOption("hours_asc", "Hours played · lowest"),
     LibrarySortOption("players_desc", "Player count · highest"),
@@ -1337,6 +1340,14 @@ private fun sortGames(
         compareBy<SavedGameEntity> { it.addedAtEpochMillis }
             .thenBy { it.name.lowercase() }
     )
+    "updated_desc" -> games.sortedWith(
+        compareByDescending<SavedGameEntity> { it.updatedAtEpochMillis }
+            .thenBy { it.name.lowercase() }
+    )
+    "updated_asc" -> games.sortedWith(
+        compareBy<SavedGameEntity> { it.updatedAtEpochMillis }
+            .thenBy { it.name.lowercase() }
+    )
     "finished_desc" -> games.sortedWith(
         compareByDescending<SavedGameEntity> {
             it.finishedAtEpochMillis ?: Long.MIN_VALUE
@@ -1351,6 +1362,10 @@ private fun sortGames(
     "name_desc" -> games.sortedByDescending { it.name.lowercase() }
     "rating_desc" -> games.sortedWith(
         compareByDescending<SavedGameEntity> { it.userRating }
+            .thenBy { it.name.lowercase() }
+    )
+    "rating_asc" -> games.sortedWith(
+        compareBy<SavedGameEntity> { it.userRating }
             .thenBy { it.name.lowercase() }
     )
     "hours_desc" -> games.sortedWith(
