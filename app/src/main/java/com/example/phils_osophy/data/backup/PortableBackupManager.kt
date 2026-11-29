@@ -5,6 +5,7 @@ import android.content.Intent
 import android.database.sqlite.SQLiteDatabase
 import android.net.Uri
 import android.os.Process
+import androidx.sqlite.db.SupportSQLiteDatabase
 import com.example.phils_osophy.BuildConfig
 import com.example.phils_osophy.data.local.PHILS_OSOPHY_DATABASE_VERSION
 import com.example.phils_osophy.data.local.PhilsOsophyDatabase
@@ -24,9 +25,19 @@ object PortableBackupManager {
 
     private const val DATABASE_NAME = "phils_osophy.db"
     private const val DATABASE_ENTRY = "database/$DATABASE_NAME"
+    private const val LEGACY_DATABASE_ENTRY = DATABASE_NAME
     private const val METADATA_ENTRY = "metadata.properties"
     private const val FORMAT_VERSION = 1
     private const val MAX_DATABASE_BYTES = 256L * 1024L * 1024L
+    private const val BACKUP_SCHEMA = "portable_backup"
+
+    private val primaryKeyUnionTables = listOf(
+        "saved_movies",
+        "saved_series",
+        "saved_books",
+        "saved_recipes",
+        "watched_episodes"
+    )
 
     suspend fun exportBackup(
         context: Context,
@@ -116,13 +127,16 @@ object PortableBackupManager {
                         ZipInputStream(input).use { zip ->
                             while (true) {
                                 val entry = zip.nextEntry ?: break
-                                when (entry.name) {
-                                    METADATA_ENTRY -> {
+                                when {
+                                    entry.name == METADATA_ENTRY -> {
                                         metadata.load(zip)
                                         foundMetadata = true
                                     }
 
-                                    DATABASE_ENTRY -> {
+                                    isDatabaseEntry(entry.name) -> {
+                                        require(!foundDatabase) {
+                                            "The backup contains more than one database."
+                                        }
                                         stagedDatabase.outputStream()
                                             .buffered()
                                             .use { output ->
@@ -165,7 +179,7 @@ object PortableBackupManager {
                 }
 
                 validateDatabase(stagedDatabase)
-                replaceDatabase(appContext, stagedDatabase)
+                mergeDatabase(appContext, stagedDatabase)
             } finally {
                 stagedDatabase.delete()
             }
@@ -185,63 +199,166 @@ object PortableBackupManager {
         Process.killProcess(Process.myPid())
     }
 
-    private fun replaceDatabase(
+    private fun mergeDatabase(
         context: Context,
         stagedDatabase: File
     ) {
-        val targetDatabase = context.getDatabasePath(DATABASE_NAME)
-        val databaseDirectory = requireNotNull(targetDatabase.parentFile) {
-            "Database directory was not found."
-        }
-        databaseDirectory.mkdirs()
+        val roomDatabase = PhilsOsophyDatabase.getInstance(context)
+        checkpointDatabase(roomDatabase)
 
-        val replacementDatabase = File(
-            databaseDirectory,
-            "$DATABASE_NAME.restore-ready"
-        )
-        val previousDatabase = File(
-            databaseDirectory,
-            "$DATABASE_NAME.before-restore"
-        )
-
-        replacementDatabase.delete()
-        previousDatabase.delete()
-
-        stagedDatabase.inputStream().buffered().use { input ->
-            replacementDatabase.outputStream().buffered().use { output ->
-                input.copyTo(output)
-            }
-        }
-        validateDatabase(replacementDatabase)
-
-        val currentDatabase = PhilsOsophyDatabase.getInstance(context)
-        checkpointDatabase(currentDatabase)
-        currentDatabase.close()
-        deleteDatabaseSidecars(targetDatabase)
-
-        var movedCurrentAside = false
+        val database = roomDatabase.openHelper.writableDatabase
+        var attached = false
         try {
-            if (targetDatabase.exists()) {
-                require(targetDatabase.renameTo(previousDatabase)) {
-                    "Could not prepare the current database for restore."
+            database.execSQL(
+                "ATTACH DATABASE ? AS $BACKUP_SCHEMA",
+                arrayOf(stagedDatabase.absolutePath)
+            )
+            attached = true
+
+            database.beginTransaction()
+            try {
+                primaryKeyUnionTables.forEach { tableName ->
+                    mergeByPrimaryKey(
+                        database = database,
+                        tableName = tableName
+                    )
                 }
-                movedCurrentAside = true
-            }
+                mergeGames(database)
 
-            require(replacementDatabase.renameTo(targetDatabase)) {
-                "Could not install the restored database."
-            }
+                if (tableExists(database, "main", "profile_stats_cache")) {
+                    database.execSQL("DELETE FROM main.profile_stats_cache")
+                }
 
-            previousDatabase.delete()
-            deleteDatabaseSidecars(targetDatabase)
-        } catch (error: Throwable) {
-            if (movedCurrentAside && !targetDatabase.exists()) {
-                previousDatabase.renameTo(targetDatabase)
+                database.setTransactionSuccessful()
+            } finally {
+                database.endTransaction()
             }
-            replacementDatabase.delete()
-            throw error
+        } finally {
+            if (attached) {
+                database.execSQL("DETACH DATABASE $BACKUP_SCHEMA")
+            }
         }
     }
+
+    private fun mergeByPrimaryKey(
+        database: SupportSQLiteDatabase,
+        tableName: String
+    ) {
+        if (!tableExists(database, BACKUP_SCHEMA, tableName)) {
+            return
+        }
+
+        val commonColumns = commonColumns(
+            database = database,
+            tableName = tableName
+        )
+        require(commonColumns.isNotEmpty()) {
+            "Backup table $tableName has no compatible columns."
+        }
+
+        val columnsSql = commonColumns.joinToString(", ") { column ->
+            quoteIdentifier(column)
+        }
+
+        database.execSQL(
+            "INSERT OR IGNORE INTO main.${quoteIdentifier(tableName)} " +
+                "($columnsSql) " +
+                "SELECT $columnsSql FROM $BACKUP_SCHEMA.${quoteIdentifier(tableName)}"
+        )
+    }
+
+    private fun mergeGames(database: SupportSQLiteDatabase) {
+        val tableName = "saved_games"
+        if (!tableExists(database, BACKUP_SCHEMA, tableName)) {
+            return
+        }
+
+        val commonColumns = commonColumns(
+            database = database,
+            tableName = tableName
+        ).filterNot { column ->
+            column == "id"
+        }
+
+        require("name" in commonColumns) {
+            "Backup games are missing their names."
+        }
+
+        val columnsSql = commonColumns.joinToString(", ") { column ->
+            quoteIdentifier(column)
+        }
+        val sourceColumnsSql = commonColumns.joinToString(", ") { column ->
+            "source.${quoteIdentifier(column)}"
+        }
+
+        database.execSQL(
+            "INSERT INTO main.${quoteIdentifier(tableName)} ($columnsSql) " +
+                "SELECT $sourceColumnsSql " +
+                "FROM $BACKUP_SCHEMA.${quoteIdentifier(tableName)} AS source " +
+                "WHERE NOT EXISTS (" +
+                "SELECT 1 FROM main.${quoteIdentifier(tableName)} AS current " +
+                "WHERE lower(trim(current.name)) = lower(trim(source.name))" +
+                ") AND source.rowid = (" +
+                "SELECT MIN(candidate.rowid) " +
+                "FROM $BACKUP_SCHEMA.${quoteIdentifier(tableName)} AS candidate " +
+                "WHERE lower(trim(candidate.name)) = lower(trim(source.name))" +
+                ")"
+        )
+    }
+
+    private fun commonColumns(
+        database: SupportSQLiteDatabase,
+        tableName: String
+    ): List<String> {
+        val destinationColumns = tableColumns(
+            database = database,
+            schemaName = "main",
+            tableName = tableName
+        )
+        val backupColumns = tableColumns(
+            database = database,
+            schemaName = BACKUP_SCHEMA,
+            tableName = tableName
+        )
+
+        return destinationColumns.filter { column ->
+            column in backupColumns
+        }
+    }
+
+    private fun tableColumns(
+        database: SupportSQLiteDatabase,
+        schemaName: String,
+        tableName: String
+    ): List<String> = database.query(
+        "PRAGMA $schemaName.table_info(${quoteIdentifier(tableName)})"
+    ).use { cursor ->
+        val nameColumnIndex = cursor.getColumnIndexOrThrow("name")
+        buildList {
+            while (cursor.moveToNext()) {
+                add(cursor.getString(nameColumnIndex))
+            }
+        }
+    }
+
+    private fun tableExists(
+        database: SupportSQLiteDatabase,
+        schemaName: String,
+        tableName: String
+    ): Boolean = database.query(
+        "SELECT 1 FROM $schemaName.sqlite_master " +
+            "WHERE type = 'table' AND name = ? LIMIT 1",
+        arrayOf(tableName)
+    ).use { cursor ->
+        cursor.moveToFirst()
+    }
+
+    private fun isDatabaseEntry(entryName: String): Boolean =
+        entryName == DATABASE_ENTRY ||
+            entryName == LEGACY_DATABASE_ENTRY
+
+    private fun quoteIdentifier(identifier: String): String =
+        "`" + identifier.replace("`", "``") + "`"
 
     private fun checkpointDatabase(database: PhilsOsophyDatabase) {
         database.openHelper.writableDatabase
@@ -293,12 +410,6 @@ object PortableBackupManager {
         } finally {
             database.close()
         }
-    }
-
-    private fun deleteDatabaseSidecars(databaseFile: File) {
-        File(databaseFile.path + "-wal").delete()
-        File(databaseFile.path + "-shm").delete()
-        File(databaseFile.path + "-journal").delete()
     }
 
     private fun copyWithLimit(
