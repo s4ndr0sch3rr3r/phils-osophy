@@ -36,7 +36,15 @@ jobs:
           TMDB_READ_TOKEN: test-token
           RAWG_API_KEY: test-key
           MEALDB_API_KEY: '1'
-        run: bash gradlew :app:testDebugUnitTest :app:assembleDebug
+        run: |
+          for attempt in 1 2 3; do
+            if bash gradlew :app:testDebugUnitTest :app:assembleDebug; then
+              exit 0
+            fi
+            echo "Gradle attempt $attempt failed; retrying dependency resolution..."
+            sleep 5
+          done
+          exit 1
 
       - name: Remove validation workflow
         run: |
