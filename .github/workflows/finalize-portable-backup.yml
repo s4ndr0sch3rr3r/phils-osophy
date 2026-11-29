@@ -1,0 +1,120 @@
+name: Finalize portable backup
+
+on:
+  pull_request:
+    branches: [main]
+    types: [synchronize, reopened]
+
+permissions:
+  contents: write
+
+jobs:
+  finalize-build:
+    if: github.head_ref == 'agent/portable-backup-restore'
+    runs-on: ubuntu-latest
+
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.head_ref }}
+          fetch-depth: 0
+
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Centralize database version and format Profile changes
+        shell: python
+        run: |
+          from pathlib import Path
+
+          db_path = Path(
+              'app/src/main/java/com/example/phils_osophy/data/local/'
+              'PhilsOsophyDatabase.kt'
+          )
+          db_text = db_path.read_text()
+
+          import_anchor = 'import androidx.sqlite.db.SupportSQLiteDatabase\n\n'
+          if db_text.count(import_anchor) != 1:
+              raise RuntimeError('Database import anchor not found')
+          db_text = db_text.replace(
+              import_anchor,
+              import_anchor + 'const val PHILS_OSOPHY_DATABASE_VERSION = 16\n\n',
+              1
+          )
+
+          version_anchor = '    version = 16,\n'
+          if db_text.count(version_anchor) != 1:
+              raise RuntimeError('Database version anchor not found')
+          db_text = db_text.replace(
+              version_anchor,
+              '    version = PHILS_OSOPHY_DATABASE_VERSION,\n',
+              1
+          )
+          db_path.write_text(db_text)
+
+          profile_path = Path(
+              'app/src/main/java/com/example/phils_osophy/ui/screens/'
+              'ProfileScreen.kt'
+          )
+          text = profile_path.read_text()
+
+          dialog_start = text.index(
+              '    pendingRestoreUri?.let { restoreUri ->\n'
+          )
+          dialog_end = text.index('\n\n    LazyColumn(', dialog_start)
+          dialog_lines = text[dialog_start:dialog_end].splitlines()
+          formatted_dialog = '\n'.join(
+              [dialog_lines[0]] +
+              ['    ' + line for line in dialog_lines[1:]]
+          )
+          text = (
+              text[:dialog_start] +
+              formatted_dialog +
+              text[dialog_end:]
+          )
+
+          item_start = text.index(
+              '        item {\n    PortableBackupCard(\n'
+          )
+          item_end = text.index(
+              '\n\n        item {\n            TvTimeBackupCard(',
+              item_start
+          )
+          item_lines = text[item_start:item_end].splitlines()
+          formatted_item = '\n'.join(
+              [item_lines[0]] +
+              ['        ' + line for line in item_lines[1:]]
+          )
+          text = text[:item_start] + formatted_item + text[item_end:]
+
+          profile_path.write_text(text)
+
+      - name: Verify restore safeguards
+        run: |
+          grep -q 'const val PHILS_OSOPHY_DATABASE_VERSION = 16' app/src/main/java/com/example/phils_osophy/data/local/PhilsOsophyDatabase.kt
+          grep -q 'version = PHILS_OSOPHY_DATABASE_VERSION' app/src/main/java/com/example/phils_osophy/data/local/PhilsOsophyDatabase.kt
+          grep -q 'before-restore' app/src/main/java/com/example/phils_osophy/data/backup/PortableBackupManager.kt
+          grep -q 'restore-ready' app/src/main/java/com/example/phils_osophy/data/backup/PortableBackupManager.kt
+          grep -q 'PHILS_OSOPHY_DATABASE_VERSION' app/src/main/java/com/example/phils_osophy/data/backup/PortableBackupManager.kt
+          grep -q 'Export backup file' app/src/main/java/com/example/phils_osophy/ui/screens/ProfileScreen.kt
+          grep -q 'Restore backup file' app/src/main/java/com/example/phils_osophy/ui/screens/ProfileScreen.kt
+
+      - name: Run tests and debug build
+        env:
+          TMDB_READ_TOKEN: test-token
+          RAWG_API_KEY: test-key
+          MEALDB_API_KEY: '1'
+        run: bash gradlew :app:testDebugUnitTest :app:assembleDebug
+
+      - name: Commit final changes and remove workflow
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add             app/src/main/java/com/example/phils_osophy/data/local/PhilsOsophyDatabase.kt             app/src/main/java/com/example/phils_osophy/ui/screens/ProfileScreen.kt
+          git commit -m "Finalize portable backup restore safeguards"
+          rm .github/workflows/finalize-portable-backup.yml
+          git add -A
+          git commit -m "Remove portable backup finalizer"
+          git push origin HEAD:${{ github.head_ref }}
