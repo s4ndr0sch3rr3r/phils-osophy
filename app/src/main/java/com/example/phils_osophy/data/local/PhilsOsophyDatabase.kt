@@ -304,6 +304,22 @@ abstract class PhilsOsophyDatabase : RoomDatabase() {
                 database.execSQL(
                     "ALTER TABLE saved_recipes ADD COLUMN finishedAtEpochMillis INTEGER"
                 )
+                listOf(
+                    "saved_movies",
+                    "saved_series",
+                    "saved_books",
+                    "saved_games",
+                    "saved_recipes"
+                ).forEach { tableName ->
+                    database.execSQL(
+                        "ALTER TABLE $tableName ADD COLUMN updatedAtEpochMillis " +
+                            "INTEGER NOT NULL DEFAULT 0"
+                    )
+                    database.execSQL(
+                        "UPDATE $tableName SET updatedAtEpochMillis = addedAtEpochMillis " +
+                            "WHERE updatedAtEpochMillis = 0"
+                    )
+                }
 
                 database.execSQL(
                     "UPDATE saved_movies SET watchedAtEpochMillis = " +
