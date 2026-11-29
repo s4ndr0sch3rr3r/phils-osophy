@@ -47,6 +47,24 @@ interface SavedBookDao {
     suspend fun insert(book: SavedBookEntity)
 
     @Query(
+        "UPDATE saved_books SET " +
+            "title = :title, authors = :authors, description = :description, " +
+            "firstPublishYear = :firstPublishYear, pageCount = :pageCount, " +
+            "addedAtEpochMillis = :addedAtEpochMillis, " +
+            "updatedAtEpochMillis = CAST(strftime('%s', 'now') AS INTEGER) * 1000 " +
+            "WHERE `key` = :bookKey"
+    )
+    suspend fun updateMetadata(
+        bookKey: String,
+        title: String,
+        authors: String,
+        description: String,
+        firstPublishYear: Int?,
+        pageCount: Int,
+        addedAtEpochMillis: Long
+    )
+
+    @Query(
         "UPDATE saved_books " +
             "SET status = :status, " +
             "readingProgressPercent = :readingProgressPercent, " +
