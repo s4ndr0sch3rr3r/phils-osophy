@@ -241,12 +241,13 @@ fun ProfileScreen(
                 }
             },
             title = {
-                Text("Restore backup?")
+                Text("Merge backup?")
             },
             text = {
                 Text(
-                    "This replaces the library currently stored on this phone. " +
-                        "The app restarts automatically after a successful restore."
+                    "Existing titles on this phone are kept. Missing movies, series, " +
+                        "books, games, recipes and watched episodes from the backup " +
+                        "are added. The app restarts automatically after a successful merge."
                 )
             },
             confirmButton = {
@@ -254,7 +255,7 @@ fun ProfileScreen(
                     onClick = {
                         coroutineScope.launch {
                             isPortableBackupBusy = true
-                            portableBackupMessage = "Restoring backup…"
+                            portableBackupMessage = "Merging backup…"
                             portableBackupFailed = false
     
                             val result = PortableBackupManager.restoreBackup(
@@ -266,7 +267,7 @@ fun ProfileScreen(
                             portableBackupFailed = result.isFailure
                             portableBackupMessage = result.fold(
                                 onSuccess = {
-                                    "Restore complete. Restarting app…"
+                                    "Backup merged. Restarting app…"
                                 },
                                 onFailure = { error ->
                                     error.localizedMessage ?: "Restore failed."
@@ -283,7 +284,7 @@ fun ProfileScreen(
                     },
                     enabled = !isPortableBackupBusy
                 ) {
-                    Text("Replace and restore")
+                    Text("Merge backup")
                 }
             },
             dismissButton = {
@@ -502,12 +503,12 @@ private fun PortableBackupCard(
                 enabled = !isBusy,
                 modifier = Modifier.fillMaxWidth()
             ) {
-                Text("Restore backup file")
+                Text("Merge backup file")
             }
 
             Text(
-                text = "Restore replaces the library on this phone. " +
-                    "Keep periodic backup files outside the device.",
+                text = "Merge keeps the current library and adds missing records " +
+                    "from the selected backup. Existing titles are not overwritten.",
                 modifier = Modifier.padding(top = 10.dp),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
