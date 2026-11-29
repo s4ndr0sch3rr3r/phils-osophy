@@ -82,6 +82,8 @@ private val BookFavoriteColor = Color(0xFFE53935)
 private val BookSortOptions = listOf(
     LibrarySortOption("added_desc", "Date added · newest"),
     LibrarySortOption("added_asc", "Date added · oldest"),
+    LibrarySortOption("updated_desc", "Updated · newest"),
+    LibrarySortOption("updated_asc", "Updated · oldest"),
     LibrarySortOption("finished_desc", "Finished · newest"),
     LibrarySortOption("finished_asc", "Finished · oldest"),
     LibrarySortOption("release_desc", "Published · newest"),
@@ -89,6 +91,7 @@ private val BookSortOptions = listOf(
     LibrarySortOption("name_asc", "Name · A–Z"),
     LibrarySortOption("name_desc", "Name · Z–A"),
     LibrarySortOption("rating_desc", "Your rating · highest"),
+    LibrarySortOption("rating_asc", "Your rating · lowest"),
     LibrarySortOption("progress_desc", "Reading progress · highest"),
     LibrarySortOption("favorites", "Favorites first")
 )
@@ -1425,6 +1428,14 @@ private fun sortBooks(
         compareBy<SavedBookEntity> { it.addedAtEpochMillis }
             .thenBy { it.title.lowercase() }
     )
+    "updated_desc" -> books.sortedWith(
+        compareByDescending<SavedBookEntity> { it.updatedAtEpochMillis }
+            .thenBy { it.title.lowercase() }
+    )
+    "updated_asc" -> books.sortedWith(
+        compareBy<SavedBookEntity> { it.updatedAtEpochMillis }
+            .thenBy { it.title.lowercase() }
+    )
     "finished_desc" -> books.sortedWith(
         compareByDescending<SavedBookEntity> {
             it.finishedAtEpochMillis ?: Long.MIN_VALUE
@@ -1449,6 +1460,10 @@ private fun sortBooks(
     "name_desc" -> books.sortedByDescending { it.title.lowercase() }
     "rating_desc" -> books.sortedWith(
         compareByDescending<SavedBookEntity> { it.userRating }
+            .thenBy { it.title.lowercase() }
+    )
+    "rating_asc" -> books.sortedWith(
+        compareBy<SavedBookEntity> { it.userRating }
             .thenBy { it.title.lowercase() }
     )
     "progress_desc" -> books.sortedWith(
