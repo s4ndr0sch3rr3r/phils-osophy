@@ -71,6 +71,7 @@ import com.example.phils_osophy.ui.components.LibrarySortOption
 import com.example.phils_osophy.ui.components.rememberLibrarySortSelection
 import com.example.phils_osophy.ui.util.formatStoredDate
 import kotlinx.coroutines.CancellationException
+import java.util.UUID
 import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
 
@@ -237,6 +238,27 @@ fun BooksMenuScreen(
                 )
             }
         },
+        onAddManualBook = { values ->
+            coroutineScope.launch {
+                savedBookDao.insert(
+                    SavedBookEntity(
+                        key = "manual:${UUID.randomUUID()}",
+                        title = values.title,
+                        authors = values.creators,
+                        firstPublishYear = values.releaseDate.toIntOrNull(),
+                        coverId = null,
+                        editionCount = 0,
+                        addedAtEpochMillis = values.addedAtEpochMillis,
+                        status = BookStatus.TO_READ.name,
+                        isFavorite = false,
+                        readingProgressPercent = 0,
+                        finishedAtEpochMillis = null,
+                        description = values.description,
+                        pageCount = values.length
+                    )
+                )
+            }
+        },
         onBookClick = { bookKey ->
             selectedBookKey = bookKey
         },
@@ -259,6 +281,7 @@ private fun BookLibraryScreen(
     toReadBooks: List<SavedBookEntity>,
     abandonedBooks: List<SavedBookEntity>,
     onAddBook: (BookDto, BookStatus) -> Unit,
+    onAddManualBook: (ManualMetadataValues) -> Unit,
     onBookClick: (String) -> Unit,
     onFavoriteClick: (bookKey: String, isFavorite: Boolean) -> Unit,
     onBackClick: () -> Unit
@@ -279,6 +302,7 @@ private fun BookLibraryScreen(
     var isSearchBarVisible by remember { mutableStateOf(true) }
     var errorMessage by remember { mutableStateOf<String?>(null) }
     var pendingBook by remember { mutableStateOf<BookDto?>(null) }
+    var showManualAddDialog by remember { mutableStateOf(false) }
     val expandedBookSections = remember {
         mutableStateMapOf<String, Boolean>()
     }
@@ -600,8 +624,33 @@ private fun BookLibraryScreen(
                         Text("No books found.")
                     }
                 }
+
+                if (!showFavoritesOnly && !isLoading) {
+                    item(key = "books-manual-add") {
+                        Button(
+                            onClick = { showManualAddDialog = true },
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Text("Can't find it? Add book manually")
+                        }
+                    }
+                }
             }
         }
+    }
+
+    if (showManualAddDialog) {
+        ManualMetadataDialog(
+            kind = ManualMediaKind.BOOK,
+            initialValues = ManualMetadataValues(title = cleanQuery),
+            dialogTitle = "Add book manually",
+            confirmLabel = "Add book",
+            onConfirm = { values ->
+                onAddManualBook(values)
+                showManualAddDialog = false
+            },
+            onCancel = { showManualAddDialog = false }
+        )
     }
 
     pendingBook?.let { book ->
