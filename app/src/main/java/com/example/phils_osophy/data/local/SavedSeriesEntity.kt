@@ -22,7 +22,8 @@ data class SavedSeriesEntity(
     @ColumnInfo(defaultValue = "0")
     val userRating: Int = 0,
     @ColumnInfo(defaultValue = "''")
-    val note: String = ""
+    val note: String = "",
+    val finishedAtEpochMillis: Long? = null
 )
 
 enum class SeriesStatus {
@@ -57,5 +58,10 @@ fun SeriesDto.toSavedSeriesEntity(
         status = status.name,
         isFavorite = isFavorite,
         userRating = userRating.coerceIn(0, 10),
-        note = note.trim()
+        note = note.trim(),
+        finishedAtEpochMillis = if (status == SeriesStatus.FINISHED) {
+            System.currentTimeMillis()
+        } else {
+            null
+        }
     )
