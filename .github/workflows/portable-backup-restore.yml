@@ -3,7 +3,7 @@ name: Portable backup restore
 on:
   pull_request:
     branches: [main]
-    types: [opened, synchronize, reopened]
+    types: [synchronize, reopened]
 
 permissions:
   contents: write
@@ -19,7 +19,7 @@ jobs:
           ref: ${{ github.head_ref }}
           fetch-depth: 0
 
-      - uses: actions/setup-java@v4
+      - uses: actions/setup-java@v5
         with:
           distribution: temurin
           java-version: '17'
@@ -32,57 +32,29 @@ jobs:
           path = Path('app/src/main/java/com/example/phils_osophy/ui/screens/ProfileScreen.kt')
           text = path.read_text()
 
-          replacements = [
-              (
-                  'import androidx.activity.compose.BackHandler\n',
-                  'import android.net.Uri\n'
-                  'import androidx.activity.compose.BackHandler\n'
-              ),
-              (
-                  'import androidx.compose.material3.Button\n',
-                  'import androidx.compose.material3.AlertDialog\n'
-                  'import androidx.compose.material3.Button\n'
-              ),
-              (
-                  'import androidx.compose.runtime.remember\n',
-                  'import androidx.compose.runtime.remember\n'
-                  'import androidx.compose.runtime.rememberCoroutineScope\n'
-              ),
-              (
-                  'import com.example.phils_osophy.data.importer.TvTimeImportManager\n',
+          replacements = {
+              'import androidx.activity.compose.BackHandler\n':
+                  'import android.net.Uri\nimport androidx.activity.compose.BackHandler\n',
+              'import androidx.compose.material3.Button\n':
+                  'import androidx.compose.material3.AlertDialog\nimport androidx.compose.material3.Button\n',
+              'import androidx.compose.runtime.remember\n':
+                  'import androidx.compose.runtime.remember\nimport androidx.compose.runtime.rememberCoroutineScope\n',
+              'import com.example.phils_osophy.data.importer.TvTimeImportManager\n':
                   'import com.example.phils_osophy.data.backup.PortableBackupManager\n'
-                  'import com.example.phils_osophy.data.importer.TvTimeImportManager\n'
-              ),
-              (
-                  'import java.time.Instant\n',
-                  'import java.time.Instant\n'
-                  'import java.time.LocalDate\n'
-              ),
-              (
-                  'import kotlinx.coroutines.sync.Semaphore\n',
-                  'import kotlinx.coroutines.launch\n'
-                  'import kotlinx.coroutines.sync.Semaphore\n'
-              ),
-          ]
+                  'import com.example.phils_osophy.data.importer.TvTimeImportManager\n',
+              'import java.time.Instant\n':
+                  'import java.time.Instant\nimport java.time.LocalDate\n',
+              'import kotlinx.coroutines.sync.Semaphore\n':
+                  'import kotlinx.coroutines.launch\nimport kotlinx.coroutines.sync.Semaphore\n',
+          }
 
-          for old, new in replacements:
+          for old, new in replacements.items():
               if text.count(old) != 1:
                   raise RuntimeError(f'Import anchor count for {old!r}: {text.count(old)}')
               text = text.replace(old, new, 1)
 
-          old_picker = '''    val backupPicker = rememberLauncherForActivityResult(
-              contract = ActivityResultContracts.OpenDocument()
-          ) { uri ->
-              if (uri != null) {
-                  TvTimeImportManager.start(
-                      context = context,
-                      uri = uri
-                  )
-              }
-          }
-          '''
-
-          new_picker = '''    val coroutineScope = rememberCoroutineScope()
+          picker_anchor = '    LaunchedEffect(importState.completedAtEpochMillis) {\n'
+          portable_state = '''    val coroutineScope = rememberCoroutineScope()
               var isPortableBackupBusy by remember { mutableStateOf(false) }
               var portableBackupMessage by remember { mutableStateOf<String?>(null) }
               var portableBackupFailed by remember { mutableStateOf(false) }
@@ -124,25 +96,12 @@ jobs:
                   pendingRestoreUri = uri
               }
 
-              val tvTimeBackupPicker = rememberLauncherForActivityResult(
-                  contract = ActivityResultContracts.OpenDocument()
-              ) { uri ->
-                  if (uri != null) {
-                      TvTimeImportManager.start(
-                          context = context,
-                          uri = uri
-                      )
-                  }
-              }
           '''
+          if text.count(picker_anchor) != 1:
+              raise RuntimeError('Could not find launcher insertion anchor')
+          text = text.replace(picker_anchor, portable_state + picker_anchor, 1)
 
-          if text.count(old_picker) != 1:
-              raise RuntimeError('Could not find TV Time picker block')
-          text = text.replace(old_picker, new_picker, 1)
-
-          lazy_anchor = '''    LazyColumn(
-              modifier = Modifier.fillMaxSize(),
-          '''
+          lazy_anchor = '    LazyColumn(\n        modifier = Modifier.fillMaxSize(),\n'
           dialog = '''    pendingRestoreUri?.let { restoreUri ->
               AlertDialog(
                   onDismissRequest = {
@@ -209,32 +168,13 @@ jobs:
               )
           }
 
-          LazyColumn(
-              modifier = Modifier.fillMaxSize(),
           '''
-
           if text.count(lazy_anchor) != 1:
               raise RuntimeError('Could not find LazyColumn anchor')
-          text = text.replace(lazy_anchor, dialog, 1)
+          text = text.replace(lazy_anchor, dialog + lazy_anchor, 1)
 
-          old_item = '''        item {
-              TvTimeBackupCard(
-                  isImporting = importState.isRunning,
-                  importMessage = importState.message,
-                  importFailed = importState.failed,
-                  onChooseFile = {
-                      backupPicker.launch(
-                          arrayOf(
-                              "application/zip",
-                              "application/octet-stream"
-                          )
-                      )
-                  }
-              )
-          }
-          '''
-
-          new_item = '''        item {
+          tv_item_anchor = '        item {\n            TvTimeBackupCard(\n'
+          portable_item = '''        item {
               PortableBackupCard(
                   isBusy = isPortableBackupBusy,
                   message = portableBackupMessage,
@@ -256,30 +196,12 @@ jobs:
               )
           }
 
-          item {
-              TvTimeBackupCard(
-                  isImporting = importState.isRunning,
-                  importMessage = importState.message,
-                  importFailed = importState.failed,
-                  onChooseFile = {
-                      tvTimeBackupPicker.launch(
-                          arrayOf(
-                              "application/zip",
-                              "application/octet-stream"
-                          )
-                      )
-                  }
-              )
-          }
           '''
-
-          if text.count(old_item) != 1:
+          if text.count(tv_item_anchor) != 1:
               raise RuntimeError('Could not find TV Time card item')
-          text = text.replace(old_item, new_item, 1)
+          text = text.replace(tv_item_anchor, portable_item + tv_item_anchor, 1)
 
-          card_anchor = '''@Composable
-          private fun TvTimeBackupCard(
-          '''
+          card_anchor = '@Composable\nprivate fun TvTimeBackupCard(\n'
           portable_card = '''@Composable
           private fun PortableBackupCard(
               isBusy: Boolean,
@@ -304,8 +226,8 @@ jobs:
 
                       Text(
                           text = "Save your complete Phil's-osophy library to a file. " +
-                              "You can keep it in Drive, Downloads, or another location " +
-                              "and restore it on a new phone without the old phone.",
+                              "Keep it in Drive, Downloads, or another location and " +
+                              "restore it on a new phone without the old phone.",
                           style = MaterialTheme.typography.bodyMedium,
                           color = MaterialTheme.colorScheme.onSurfaceVariant
                       )
@@ -368,13 +290,10 @@ jobs:
               }
           }
 
-          @Composable
-          private fun TvTimeBackupCard(
           '''
-
           if text.count(card_anchor) != 1:
               raise RuntimeError('Could not find TV Time composable anchor')
-          text = text.replace(card_anchor, portable_card, 1)
+          text = text.replace(card_anchor, portable_card + card_anchor, 1)
 
           path.write_text(text)
 
@@ -430,7 +349,7 @@ jobs:
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add             app/src/main/java/com/example/phils_osophy/ui/screens/ProfileScreen.kt             docs/android-backup-restore.md
+          git add app/src/main/java/com/example/phils_osophy/ui/screens/ProfileScreen.kt docs/android-backup-restore.md
           git commit -m "Add portable backup controls"
           rm .github/workflows/portable-backup-restore.yml
           git add -A
