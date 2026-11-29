@@ -1,0 +1,66 @@
+name: Manual media metadata validation
+
+on:
+  pull_request:
+    branches: [main]
+    types: [opened, synchronize, reopened]
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    if: github.head_ref == 'agent/manual-media-metadata'
+    runs-on: ubuntu-latest
+
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.head_ref }}
+          fetch-depth: 0
+
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Verify manual media implementation
+        run: |
+          grep -q 'PHILS_OSOPHY_DATABASE_VERSION = 18' app/src/main/java/com/example/phils_osophy/data/local/PhilsOsophyDatabase.kt
+          grep -q 'migration17To18' app/src/main/java/com/example/phils_osophy/data/local/PhilsOsophyDatabase.kt
+          grep -q 'runtimeMinutes' app/src/main/java/com/example/phils_osophy/data/local/SavedMovieEntity.kt
+          grep -q 'episodeRuntimeMinutes' app/src/main/java/com/example/phils_osophy/data/local/SavedSeriesEntity.kt
+          grep -q 'pageCount' app/src/main/java/com/example/phils_osophy/data/local/SavedBookEntity.kt
+          grep -q 'description' app/src/main/java/com/example/phils_osophy/data/local/SavedBookEntity.kt
+          grep -q "Can't find it? Add movie manually" app/src/main/java/com/example/phils_osophy/ui/screens/MovieSearchScreen.kt
+          grep -q "Can't find it? Add series manually" app/src/main/java/com/example/phils_osophy/ui/screens/SeriesLibraryScreen.kt
+          grep -q "Can't find it? Add book manually" app/src/main/java/com/example/phils_osophy/ui/screens/BooksMenuScreen.kt
+          grep -q 'Edit movie information' app/src/main/java/com/example/phils_osophy/ui/screens/MovieDetailScreen.kt
+          grep -q 'Edit series information' app/src/main/java/com/example/phils_osophy/ui/screens/SeriesDetailScreen.kt
+          grep -q 'Edit book information' app/src/main/java/com/example/phils_osophy/ui/screens/BooksMenuScreen.kt
+          grep -q 'nextManualId' app/src/main/java/com/example/phils_osophy/data/local/SavedMovieDao.kt
+          grep -q 'nextManualId' app/src/main/java/com/example/phils_osophy/data/local/SavedSeriesDao.kt
+
+      - name: Run unit tests and debug build
+        env:
+          TMDB_READ_TOKEN: test-token
+          RAWG_API_KEY: test-key
+          MEALDB_API_KEY: '1'
+        run: |
+          for attempt in 1 2 3; do
+            if bash gradlew :app:testDebugUnitTest :app:assembleDebug; then
+              exit 0
+            fi
+            echo "Gradle attempt $attempt failed; retrying dependency resolution..."
+            sleep 5
+          done
+          exit 1
+
+      - name: Remove validation workflow
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          rm .github/workflows/manual-media-metadata.yml
+          git add -A
+          git commit -m "Remove manual media metadata validator"
+          git push origin HEAD:${{ github.head_ref }}
