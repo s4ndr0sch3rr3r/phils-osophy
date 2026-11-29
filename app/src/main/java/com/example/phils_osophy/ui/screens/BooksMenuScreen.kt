@@ -66,6 +66,9 @@ import com.example.phils_osophy.data.local.toSavedBookEntity
 import com.example.phils_osophy.data.remote.BookDto
 import com.example.phils_osophy.data.remote.OpenLibraryClient
 import com.example.phils_osophy.ui.components.FavoriteIcon
+import com.example.phils_osophy.ui.components.LibrarySortMenu
+import com.example.phils_osophy.ui.components.LibrarySortOption
+import com.example.phils_osophy.ui.components.rememberLibrarySortSelection
 import com.example.phils_osophy.ui.util.formatStoredDate
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
@@ -75,6 +78,20 @@ private const val OPEN_LIBRARY_COVER_BASE_URL =
     "https://covers.openlibrary.org/b/id"
 
 private val BookFavoriteColor = Color(0xFFE53935)
+
+private val BookSortOptions = listOf(
+    LibrarySortOption("added_desc", "Date added · newest"),
+    LibrarySortOption("added_asc", "Date added · oldest"),
+    LibrarySortOption("finished_desc", "Finished · newest"),
+    LibrarySortOption("finished_asc", "Finished · oldest"),
+    LibrarySortOption("release_desc", "Published · newest"),
+    LibrarySortOption("release_asc", "Published · oldest"),
+    LibrarySortOption("name_asc", "Name · A–Z"),
+    LibrarySortOption("name_desc", "Name · Z–A"),
+    LibrarySortOption("rating_desc", "Your rating · highest"),
+    LibrarySortOption("progress_desc", "Reading progress · highest"),
+    LibrarySortOption("favorites", "Favorites first")
+)
 
 @Suppress("UNUSED_PARAMETER")
 @Composable
@@ -246,6 +263,10 @@ private fun BookLibraryScreen(
     BackHandler(onBack = onBackClick)
 
     var query by remember { mutableStateOf("") }
+    var sortKey by rememberLibrarySortSelection(
+        preferenceKey = "books",
+        defaultKey = "added_desc"
+    )
     var remoteSearchResults by remember {
         mutableStateOf<List<BookDto>>(emptyList())
     }
@@ -290,13 +311,16 @@ private fun BookLibraryScreen(
     }
     val cleanQuery = query.trim()
     val localSearchResults = if (hasSearched) {
-        allSavedBooks.filter { book ->
-            (!showFavoritesOnly || book.isFavorite) &&
-                (
-                    book.title.contains(cleanQuery, ignoreCase = true) ||
-                        book.authors.contains(cleanQuery, ignoreCase = true)
-                    )
-        }
+        sortBooks(
+            allSavedBooks.filter { book ->
+                (!showFavoritesOnly || book.isFavorite) &&
+                    (
+                        book.title.contains(cleanQuery, ignoreCase = true) ||
+                            book.authors.contains(cleanQuery, ignoreCase = true)
+                        )
+            },
+            sortKey
+        )
     } else {
         emptyList()
     }
@@ -312,9 +336,12 @@ private fun BookLibraryScreen(
     }
 
     fun filtered(books: List<SavedBookEntity>): List<SavedBookEntity> =
-        books.filter { book ->
-            !showFavoritesOnly || book.isFavorite
-        }
+        sortBooks(
+            books.filter { book ->
+                !showFavoritesOnly || book.isFavorite
+            },
+            sortKey
+        )
 
     LaunchedEffect(query, showFavoritesOnly) {
         val submittedQuery = query.trim()
@@ -389,6 +416,17 @@ private fun BookLibraryScreen(
                     inactiveColor = MaterialTheme.colorScheme.onSurface
                 )
             }
+        }
+
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.End
+        ) {
+            LibrarySortMenu(
+                selectedKey = sortKey,
+                options = BookSortOptions,
+                onSelected = { sortKey = it }
+            )
         }
 
         Spacer(modifier = Modifier.height(16.dp))
@@ -1376,4 +1414,53 @@ private fun bookStatusLabel(status: BookStatus): String = when (status) {
     BookStatus.FINISHED -> "Livres terminés"
     BookStatus.TO_READ -> "Livres à lire"
     BookStatus.ABANDONED -> "Livres abandonnés"
+}
+
+
+private fun sortBooks(
+    books: List<SavedBookEntity>,
+    sortKey: String
+): List<SavedBookEntity> = when (sortKey) {
+    "added_asc" -> books.sortedWith(
+        compareBy<SavedBookEntity> { it.addedAtEpochMillis }
+            .thenBy { it.title.lowercase() }
+    )
+    "finished_desc" -> books.sortedWith(
+        compareByDescending<SavedBookEntity> {
+            it.finishedAtEpochMillis ?: Long.MIN_VALUE
+        }.thenBy { it.title.lowercase() }
+    )
+    "finished_asc" -> books.sortedWith(
+        compareBy<SavedBookEntity> {
+            it.finishedAtEpochMillis ?: Long.MAX_VALUE
+        }.thenBy { it.title.lowercase() }
+    )
+    "release_desc" -> books.sortedWith(
+        compareByDescending<SavedBookEntity> {
+            it.firstPublishYear ?: Int.MIN_VALUE
+        }.thenBy { it.title.lowercase() }
+    )
+    "release_asc" -> books.sortedWith(
+        compareBy<SavedBookEntity> {
+            it.firstPublishYear ?: Int.MAX_VALUE
+        }.thenBy { it.title.lowercase() }
+    )
+    "name_asc" -> books.sortedBy { it.title.lowercase() }
+    "name_desc" -> books.sortedByDescending { it.title.lowercase() }
+    "rating_desc" -> books.sortedWith(
+        compareByDescending<SavedBookEntity> { it.userRating }
+            .thenBy { it.title.lowercase() }
+    )
+    "progress_desc" -> books.sortedWith(
+        compareByDescending<SavedBookEntity> { it.readingProgressPercent }
+            .thenBy { it.title.lowercase() }
+    )
+    "favorites" -> books.sortedWith(
+        compareByDescending<SavedBookEntity> { it.isFavorite }
+            .thenByDescending { it.addedAtEpochMillis }
+    )
+    else -> books.sortedWith(
+        compareByDescending<SavedBookEntity> { it.addedAtEpochMillis }
+            .thenBy { it.title.lowercase() }
+    )
 }
