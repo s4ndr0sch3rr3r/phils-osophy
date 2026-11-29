@@ -1,0 +1,438 @@
+name: Portable backup restore
+
+on:
+  pull_request:
+    branches: [main]
+    types: [opened, synchronize, reopened]
+
+permissions:
+  contents: write
+
+jobs:
+  patch-build:
+    if: github.head_ref == 'agent/portable-backup-restore'
+    runs-on: ubuntu-latest
+
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.head_ref }}
+          fetch-depth: 0
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Add portable backup controls to Profile
+        shell: python
+        run: |
+          from pathlib import Path
+
+          path = Path('app/src/main/java/com/example/phils_osophy/ui/screens/ProfileScreen.kt')
+          text = path.read_text()
+
+          replacements = [
+              (
+                  'import androidx.activity.compose.BackHandler\n',
+                  'import android.net.Uri\n'
+                  'import androidx.activity.compose.BackHandler\n'
+              ),
+              (
+                  'import androidx.compose.material3.Button\n',
+                  'import androidx.compose.material3.AlertDialog\n'
+                  'import androidx.compose.material3.Button\n'
+              ),
+              (
+                  'import androidx.compose.runtime.remember\n',
+                  'import androidx.compose.runtime.remember\n'
+                  'import androidx.compose.runtime.rememberCoroutineScope\n'
+              ),
+              (
+                  'import com.example.phils_osophy.data.importer.TvTimeImportManager\n',
+                  'import com.example.phils_osophy.data.backup.PortableBackupManager\n'
+                  'import com.example.phils_osophy.data.importer.TvTimeImportManager\n'
+              ),
+              (
+                  'import java.time.Instant\n',
+                  'import java.time.Instant\n'
+                  'import java.time.LocalDate\n'
+              ),
+              (
+                  'import kotlinx.coroutines.sync.Semaphore\n',
+                  'import kotlinx.coroutines.launch\n'
+                  'import kotlinx.coroutines.sync.Semaphore\n'
+              ),
+          ]
+
+          for old, new in replacements:
+              if text.count(old) != 1:
+                  raise RuntimeError(f'Import anchor count for {old!r}: {text.count(old)}')
+              text = text.replace(old, new, 1)
+
+          old_picker = '''    val backupPicker = rememberLauncherForActivityResult(
+              contract = ActivityResultContracts.OpenDocument()
+          ) { uri ->
+              if (uri != null) {
+                  TvTimeImportManager.start(
+                      context = context,
+                      uri = uri
+                  )
+              }
+          }
+          '''
+
+          new_picker = '''    val coroutineScope = rememberCoroutineScope()
+              var isPortableBackupBusy by remember { mutableStateOf(false) }
+              var portableBackupMessage by remember { mutableStateOf<String?>(null) }
+              var portableBackupFailed by remember { mutableStateOf(false) }
+              var pendingRestoreUri by remember { mutableStateOf<Uri?>(null) }
+
+              val exportBackupPicker = rememberLauncherForActivityResult(
+                  contract = ActivityResultContracts.CreateDocument(
+                      PortableBackupManager.MIME_TYPE
+                  )
+              ) { uri ->
+                  if (uri != null) {
+                      coroutineScope.launch {
+                          isPortableBackupBusy = true
+                          portableBackupMessage = "Creating backup…"
+                          portableBackupFailed = false
+
+                          val result = PortableBackupManager.exportBackup(
+                              context = context,
+                              destination = uri
+                          )
+
+                          portableBackupFailed = result.isFailure
+                          portableBackupMessage = result.fold(
+                              onSuccess = {
+                                  "Backup saved. Keep this file somewhere safe."
+                              },
+                              onFailure = { error ->
+                                  error.localizedMessage ?: "Backup failed."
+                              }
+                          )
+                          isPortableBackupBusy = false
+                      }
+                  }
+              }
+
+              val restoreBackupPicker = rememberLauncherForActivityResult(
+                  contract = ActivityResultContracts.OpenDocument()
+              ) { uri ->
+                  pendingRestoreUri = uri
+              }
+
+              val tvTimeBackupPicker = rememberLauncherForActivityResult(
+                  contract = ActivityResultContracts.OpenDocument()
+              ) { uri ->
+                  if (uri != null) {
+                      TvTimeImportManager.start(
+                          context = context,
+                          uri = uri
+                      )
+                  }
+              }
+          '''
+
+          if text.count(old_picker) != 1:
+              raise RuntimeError('Could not find TV Time picker block')
+          text = text.replace(old_picker, new_picker, 1)
+
+          lazy_anchor = '''    LazyColumn(
+              modifier = Modifier.fillMaxSize(),
+          '''
+          dialog = '''    pendingRestoreUri?.let { restoreUri ->
+              AlertDialog(
+                  onDismissRequest = {
+                      if (!isPortableBackupBusy) {
+                          pendingRestoreUri = null
+                      }
+                  },
+                  title = {
+                      Text("Restore backup?")
+                  },
+                  text = {
+                      Text(
+                          "This replaces the library currently stored on this phone. " +
+                              "The app restarts automatically after a successful restore."
+                      )
+                  },
+                  confirmButton = {
+                      Button(
+                          onClick = {
+                              coroutineScope.launch {
+                                  isPortableBackupBusy = true
+                                  portableBackupMessage = "Restoring backup…"
+                                  portableBackupFailed = false
+
+                                  val result = PortableBackupManager.restoreBackup(
+                                      context = context,
+                                      source = restoreUri
+                                  )
+
+                                  pendingRestoreUri = null
+                                  portableBackupFailed = result.isFailure
+                                  portableBackupMessage = result.fold(
+                                      onSuccess = {
+                                          "Restore complete. Restarting app…"
+                                      },
+                                      onFailure = { error ->
+                                          error.localizedMessage ?: "Restore failed."
+                                      }
+                                  )
+
+                                  if (result.isSuccess) {
+                                      delay(250)
+                                      PortableBackupManager.restartApplication(context)
+                                  } else {
+                                      isPortableBackupBusy = false
+                                  }
+                              }
+                          },
+                          enabled = !isPortableBackupBusy
+                      ) {
+                          Text("Replace and restore")
+                      }
+                  },
+                  dismissButton = {
+                      TextButton(
+                          onClick = {
+                              pendingRestoreUri = null
+                          },
+                          enabled = !isPortableBackupBusy
+                      ) {
+                          Text("Cancel")
+                      }
+                  }
+              )
+          }
+
+          LazyColumn(
+              modifier = Modifier.fillMaxSize(),
+          '''
+
+          if text.count(lazy_anchor) != 1:
+              raise RuntimeError('Could not find LazyColumn anchor')
+          text = text.replace(lazy_anchor, dialog, 1)
+
+          old_item = '''        item {
+              TvTimeBackupCard(
+                  isImporting = importState.isRunning,
+                  importMessage = importState.message,
+                  importFailed = importState.failed,
+                  onChooseFile = {
+                      backupPicker.launch(
+                          arrayOf(
+                              "application/zip",
+                              "application/octet-stream"
+                          )
+                      )
+                  }
+              )
+          }
+          '''
+
+          new_item = '''        item {
+              PortableBackupCard(
+                  isBusy = isPortableBackupBusy,
+                  message = portableBackupMessage,
+                  failed = portableBackupFailed,
+                  onExport = {
+                      exportBackupPicker.launch(
+                          "phil-osophy-${LocalDate.now()}" +
+                              PortableBackupManager.FILE_EXTENSION
+                      )
+                  },
+                  onRestore = {
+                      restoreBackupPicker.launch(
+                          arrayOf(
+                              PortableBackupManager.MIME_TYPE,
+                              "application/octet-stream"
+                          )
+                      )
+                  }
+              )
+          }
+
+          item {
+              TvTimeBackupCard(
+                  isImporting = importState.isRunning,
+                  importMessage = importState.message,
+                  importFailed = importState.failed,
+                  onChooseFile = {
+                      tvTimeBackupPicker.launch(
+                          arrayOf(
+                              "application/zip",
+                              "application/octet-stream"
+                          )
+                      )
+                  }
+              )
+          }
+          '''
+
+          if text.count(old_item) != 1:
+              raise RuntimeError('Could not find TV Time card item')
+          text = text.replace(old_item, new_item, 1)
+
+          card_anchor = '''@Composable
+          private fun TvTimeBackupCard(
+          '''
+          portable_card = '''@Composable
+          private fun PortableBackupCard(
+              isBusy: Boolean,
+              message: String?,
+              failed: Boolean,
+              onExport: () -> Unit,
+              onRestore: () -> Unit
+          ) {
+              Card(
+                  modifier = Modifier.fillMaxWidth()
+              ) {
+                  Column(
+                      modifier = Modifier.padding(18.dp)
+                  ) {
+                      Text(
+                          text = "Portable app backup",
+                          style = MaterialTheme.typography.titleLarge,
+                          fontWeight = FontWeight.SemiBold
+                      )
+
+                      Spacer(modifier = Modifier.height(6.dp))
+
+                      Text(
+                          text = "Save your complete Phil's-osophy library to a file. " +
+                              "You can keep it in Drive, Downloads, or another location " +
+                              "and restore it on a new phone without the old phone.",
+                          style = MaterialTheme.typography.bodyMedium,
+                          color = MaterialTheme.colorScheme.onSurfaceVariant
+                      )
+
+                      Spacer(modifier = Modifier.height(14.dp))
+
+                      Button(
+                          onClick = onExport,
+                          enabled = !isBusy,
+                          modifier = Modifier.fillMaxWidth()
+                      ) {
+                          Text("Export backup file")
+                      }
+
+                      Spacer(modifier = Modifier.height(10.dp))
+
+                      Button(
+                          onClick = onRestore,
+                          enabled = !isBusy,
+                          modifier = Modifier.fillMaxWidth()
+                      ) {
+                          Text("Restore backup file")
+                      }
+
+                      Text(
+                          text = "Restore replaces the library on this phone. " +
+                              "Keep periodic backup files outside the device.",
+                          modifier = Modifier.padding(top = 10.dp),
+                          style = MaterialTheme.typography.bodySmall,
+                          color = MaterialTheme.colorScheme.onSurfaceVariant
+                      )
+
+                      if (isBusy) {
+                          Spacer(modifier = Modifier.height(12.dp))
+                          Row(
+                              verticalAlignment = Alignment.CenterVertically
+                          ) {
+                              CircularProgressIndicator(
+                                  modifier = Modifier.size(18.dp),
+                                  strokeWidth = 2.dp
+                              )
+                              Spacer(modifier = Modifier.size(8.dp))
+                              Text(message ?: "Working…")
+                          }
+                      } else {
+                          message?.let { status ->
+                              Spacer(modifier = Modifier.height(12.dp))
+                              Text(
+                                  text = status,
+                                  color = if (failed) {
+                                      MaterialTheme.colorScheme.error
+                                  } else {
+                                      ProfileGreen
+                                  },
+                                  style = MaterialTheme.typography.bodyMedium
+                              )
+                          }
+                      }
+                  }
+              }
+          }
+
+          @Composable
+          private fun TvTimeBackupCard(
+          '''
+
+          if text.count(card_anchor) != 1:
+              raise RuntimeError('Could not find TV Time composable anchor')
+          text = text.replace(card_anchor, portable_card, 1)
+
+          path.write_text(text)
+
+      - name: Extend backup documentation
+        shell: python
+        run: |
+          from pathlib import Path
+
+          path = Path('docs/android-backup-restore.md')
+          text = path.read_text()
+          anchor = '# Android backup and restore verification\n'
+          section = '''# Android backup and restore verification
+
+          ## Portable in-app backup
+
+          Phil's-osophy also provides a user-controlled backup in **Profile > Portable app backup**.
+          This is the preferred recovery path when the old phone may no longer be available.
+
+          **Export backup file** writes a ZIP-based Phil's-osophy backup through Android's Storage
+          Access Framework, so the file can be saved to Drive, Downloads, or another document
+          provider without storage permissions. The backup contains a checkpointed snapshot of
+          the Room database plus format/schema metadata.
+
+          **Restore backup file** validates the backup container and SQLite database before replacing
+          local data. Backups from a newer database schema are rejected instead of risking data
+          corruption. After a successful restore, the app restarts so all Room DAOs and flows are
+          recreated against the restored database.
+
+          Keep Android Auto Backup enabled as a secondary recovery mechanism, but keep at least one
+          recent portable backup outside the phone for deterministic recovery.
+
+          '''
+          if text.count(anchor) != 1:
+              raise RuntimeError('Documentation heading not found')
+          path.write_text(text.replace(anchor, section, 1))
+
+      - name: Verify portable backup implementation
+        run: |
+          grep -q 'PRAGMA wal_checkpoint(FULL)' app/src/main/java/com/example/phils_osophy/data/backup/PortableBackupManager.kt
+          grep -q 'CURRENT_DATABASE_VERSION = 16' app/src/main/java/com/example/phils_osophy/data/backup/PortableBackupManager.kt
+          grep -q 'Export backup file' app/src/main/java/com/example/phils_osophy/ui/screens/ProfileScreen.kt
+          grep -q 'Restore backup file' app/src/main/java/com/example/phils_osophy/ui/screens/ProfileScreen.kt
+          grep -q 'Replace and restore' app/src/main/java/com/example/phils_osophy/ui/screens/ProfileScreen.kt
+
+      - name: Run tests and debug build
+        env:
+          TMDB_READ_TOKEN: test-token
+          RAWG_API_KEY: test-key
+          MEALDB_API_KEY: '1'
+        run: bash gradlew :app:testDebugUnitTest :app:assembleDebug
+
+      - name: Commit validated changes and remove workflow
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add             app/src/main/java/com/example/phils_osophy/ui/screens/ProfileScreen.kt             docs/android-backup-restore.md
+          git commit -m "Add portable backup controls"
+          rm .github/workflows/portable-backup-restore.yml
+          git add -A
+          git commit -m "Remove portable backup validator"
+          git push origin HEAD:${{ github.head_ref }}
