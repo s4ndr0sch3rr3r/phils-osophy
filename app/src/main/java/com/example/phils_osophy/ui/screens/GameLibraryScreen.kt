@@ -253,6 +253,9 @@ fun GameLibraryScreen(
                 },
                 onChangeRating = { rating ->
                     onChangeRating(selectedGame.id, rating)
+                },
+                onImageSelected = { localImageFile ->
+                    onImageSelected(selectedGame.id, localImageFile)
                 }
             )
         } else {
@@ -412,10 +415,14 @@ fun GameLibraryScreen(
                             items = visibleGames,
                             key = { game -> game.id }
                         ) { game ->
+                            val localImage = LocalMediaImageStorage.resolve(
+                                LocalContext.current,
+                                game.localImageFile
+                            )
                             GamePosterCard(
                                 game = game,
-                                imageUrl = rawgSummaries[game.id]
-                                    ?.backgroundImage,
+                                imageUrl = localImage
+                                    ?: rawgSummaries[game.id]?.backgroundImage,
                                 onClick = {
                                     selectedGameId = game.id
                                 },
@@ -485,12 +492,14 @@ fun GameLibraryScreen(
                     name,
                     hoursPlayedMinutes,
                     playerCount,
-                    isFinished ->
+                    isFinished,
+                    localImageFile ->
                 onAddGame(
                     name,
                     hoursPlayedMinutes,
                     playerCount,
-                    isFinished
+                    isFinished,
+                    localImageFile
                 )
                 pendingGameName = null
                 query = ""
