@@ -31,4 +31,11 @@ interface SavedGameDao {
             "WHERE id = :gameId"
     )
     suspend fun updateFavorite(gameId: Long, isFavorite: Boolean)
+
+    @Query(
+        "UPDATE saved_games SET localImageFile = :localImageFile, " +
+            "updatedAtEpochMillis = CAST(strftime('%s', 'now') AS INTEGER) * 1000 " +
+            "WHERE id = :gameId"
+    )
+    suspend fun updateImage(gameId: Long, localImageFile: String)
 }
