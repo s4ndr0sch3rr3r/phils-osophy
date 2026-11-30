@@ -829,11 +829,27 @@ private fun SavedBookCard(
                 .size(width = 104.dp, height = 156.dp)
                 .clickable(onClick = onBookClick)
         ) {
-            BookCover(
-                coverId = book.coverId,
-                title = book.title,
-                modifier = Modifier.fillMaxSize()
+            val localImage = LocalMediaImageStorage.resolve(
+                LocalContext.current,
+                book.localImageFile
             )
+            if (localImage != null) {
+                AsyncImage(
+                    model = ImageRequest.Builder(LocalContext.current)
+                        .data(localImage)
+                        .crossfade(true)
+                        .build(),
+                    contentDescription = book.title,
+                    modifier = Modifier.fillMaxSize(),
+                    contentScale = ContentScale.Crop
+                )
+            } else {
+                BookCover(
+                    coverId = book.coverId,
+                    title = book.title,
+                    modifier = Modifier.fillMaxSize()
+                )
+            }
             FavoriteIcon(
                 isFavorite = book.isFavorite,
                 modifier = Modifier
