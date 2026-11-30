@@ -27,7 +27,9 @@ data class SavedRecipeEntity(
     val cookingSteps: String = "",
     val finishedAtEpochMillis: Long? = null,
     @ColumnInfo(defaultValue = "0")
-    val updatedAtEpochMillis: Long = addedAtEpochMillis
+    val updatedAtEpochMillis: Long = addedAtEpochMillis,
+    @ColumnInfo(defaultValue = "''")
+    val localImageFile: String = ""
 )
 
 enum class RecipeStatus {
@@ -48,7 +50,8 @@ fun createSavedRecipeEntity(
     title: String,
     status: RecipeStatus,
     addedAtEpochMillis: Long = System.currentTimeMillis(),
-    isFavorite: Boolean = false
+    isFavorite: Boolean = false,
+    localImageFile: String = ""
 ): SavedRecipeEntity {
     val cleanTitle = title.trim().replace(Regex("\\s+"), " ")
     return SavedRecipeEntity(
@@ -62,6 +65,7 @@ fun createSavedRecipeEntity(
         } else {
             null
         },
-        updatedAtEpochMillis = addedAtEpochMillis
+        updatedAtEpochMillis = addedAtEpochMillis,
+        localImageFile = localImageFile
     )
 }
