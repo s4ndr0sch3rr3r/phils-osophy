@@ -15,10 +15,14 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import com.example.phils_osophy.data.local.LocalMediaImageStorage
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 @Composable
 fun LocalImagePickerField(
@@ -27,6 +31,7 @@ fun LocalImagePickerField(
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
+    val coroutineScope = rememberCoroutineScope()
     var errorMessage by remember { mutableStateOf<String?>(null) }
 
     val launcher = rememberLauncherForActivityResult(
@@ -34,13 +39,18 @@ fun LocalImagePickerField(
     ) { result ->
         val uri = result.data?.data
         if (result.resultCode == Activity.RESULT_OK && uri != null) {
-            runCatching {
-                LocalMediaImageStorage.importImage(context, uri)
-            }.onSuccess { fileName ->
-                errorMessage = null
-                onImageSelected(fileName)
-            }.onFailure { error ->
-                errorMessage = error.localizedMessage ?: "Could not import the selected image."
+            coroutineScope.launch {
+                runCatching {
+                    withContext(Dispatchers.IO) {
+                        LocalMediaImageStorage.importImage(context, uri)
+                    }
+                }.onSuccess { fileName ->
+                    errorMessage = null
+                    onImageSelected(fileName)
+                }.onFailure { error ->
+                    errorMessage = error.localizedMessage
+                        ?: "Could not import the selected image."
+                }
             }
         }
     }
