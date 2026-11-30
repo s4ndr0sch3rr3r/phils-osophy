@@ -57,6 +57,7 @@ import androidx.compose.ui.unit.dp
 import coil3.compose.AsyncImage
 import coil3.request.ImageRequest
 import coil3.request.crossfade
+import com.example.phils_osophy.data.local.LocalMediaImageStorage
 import com.example.phils_osophy.data.local.RecipeStatus
 import com.example.phils_osophy.data.local.SavedRecipeEntity
 import com.example.phils_osophy.data.remote.MealDbClient
@@ -91,7 +92,11 @@ fun RecipeLibraryScreen(
     finishedRecipes: List<SavedRecipeEntity>,
     toTryRecipes: List<SavedRecipeEntity>,
     stoppedRecipes: List<SavedRecipeEntity>,
-    onAddRecipe: (title: String, status: RecipeStatus) -> Unit,
+    onAddRecipe: (
+        title: String,
+        status: RecipeStatus,
+        localImageFile: String
+    ) -> Unit,
     onRecipeClick: (recipeKey: String) -> Unit,
     onFavoriteClick: (recipeKey: String, isFavorite: Boolean) -> Unit,
     onBackClick: () -> Unit
@@ -403,8 +408,8 @@ fun RecipeLibraryScreen(
     pendingRecipe?.let { result ->
         RecipeAddDialog(
             title = result.title,
-            onAdd = { status ->
-                onAddRecipe(result.title, status)
+            onAdd = { status, localImageFile ->
+                onAddRecipe(result.title, status, localImageFile)
                 result.imageUrl?.let { imageUrl ->
                     recipeImageUrls[
                         result.title.trim().lowercase(Locale.ROOT)
@@ -561,11 +566,15 @@ private fun RecipeCard(
     onClick: () -> Unit,
     onFavoriteClick: () -> Unit
 ) {
-    val isImageResolved = imageUrls.containsKey(recipe.key)
-    val imageUrl = imageUrls[recipe.key]
+    val localImage = LocalMediaImageStorage.resolve(
+        LocalContext.current,
+        recipe.localImageFile
+    )
+    val isImageResolved = localImage != null || imageUrls.containsKey(recipe.key)
+    val imageUrl: Any? = localImage ?: imageUrls[recipe.key]
 
-    LaunchedEffect(recipe.key, recipe.title) {
-        if (!imageUrls.containsKey(recipe.key)) {
+    LaunchedEffect(recipe.key, recipe.title, recipe.localImageFile) {
+        if (localImage == null && !imageUrls.containsKey(recipe.key)) {
             imageUrls[recipe.key] = imageLookupSemaphore.withPermit {
                 runCatching {
                     MealDbClient.findClosestMeal(recipe.title)?.thumbnailUrl
@@ -587,7 +596,7 @@ private fun RecipeCard(
                 contentAlignment = Alignment.Center
             ) {
                 when {
-                    !imageUrl.isNullOrBlank() -> {
+                    imageUrl != null -> {
                         AsyncImage(
                             model = ImageRequest.Builder(LocalContext.current)
                                 .data(imageUrl)
@@ -692,11 +701,14 @@ private fun RecipeSearchResultCard(
 @Composable
 private fun RecipeAddDialog(
     title: String,
-    onAdd: (RecipeStatus) -> Unit,
+    onAdd: (RecipeStatus, String) -> Unit,
     onCancel: () -> Unit
 ) {
     var selectedStatus by remember(title) {
         mutableStateOf(RecipeStatus.TO_TRY)
+    }
+    var localImageFile by remember(title) {
+        mutableStateOf("")
     }
 
     AlertDialog(
@@ -707,6 +719,13 @@ private fun RecipeAddDialog(
                 Text(
                     text = title,
                     style = MaterialTheme.typography.titleMedium
+                )
+                Spacer(modifier = Modifier.height(12.dp))
+                LocalImagePickerField(
+                    currentImageFile = localImageFile,
+                    onImageSelected = { fileName ->
+                        localImageFile = fileName
+                    }
                 )
                 Spacer(modifier = Modifier.height(12.dp))
                 RecipeStatus.values().forEach { status ->
@@ -721,7 +740,7 @@ private fun RecipeAddDialog(
             }
         },
         confirmButton = {
-            TextButton(onClick = { onAdd(selectedStatus) }) {
+            TextButton(onClick = { onAdd(selectedStatus, localImageFile) }) {
                 Text("Add")
             }
         },
