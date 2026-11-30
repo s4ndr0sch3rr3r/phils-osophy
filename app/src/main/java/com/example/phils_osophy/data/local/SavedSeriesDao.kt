@@ -50,7 +50,7 @@ interface SavedSeriesDao {
         "UPDATE saved_series SET " +
             "name = :name, overview = :overview, firstAirDate = :firstAirDate, " +
             "episodeRuntimeMinutes = :episodeRuntimeMinutes, " +
-            "addedAtEpochMillis = :addedAtEpochMillis, " +
+            "localImageFile = :localImageFile, addedAtEpochMillis = :addedAtEpochMillis, " +
             "updatedAtEpochMillis = CAST(strftime('%s', 'now') AS INTEGER) * 1000 " +
             "WHERE id = :seriesId"
     )
@@ -60,7 +60,8 @@ interface SavedSeriesDao {
         overview: String,
         firstAirDate: String,
         episodeRuntimeMinutes: Int,
-        addedAtEpochMillis: Long
+        addedAtEpochMillis: Long,
+        localImageFile: String
     )
 
     @Query(
