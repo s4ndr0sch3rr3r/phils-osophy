@@ -7,6 +7,7 @@ import android.net.Uri
 import android.os.Process
 import androidx.sqlite.db.SupportSQLiteDatabase
 import com.example.phils_osophy.BuildConfig
+import com.example.phils_osophy.data.local.LocalMediaImageStorage
 import com.example.phils_osophy.data.local.PHILS_OSOPHY_DATABASE_VERSION
 import com.example.phils_osophy.data.local.PhilsOsophyDatabase
 import java.io.BufferedInputStream
@@ -27,8 +28,10 @@ object PortableBackupManager {
     private const val DATABASE_ENTRY = "database/$DATABASE_NAME"
     private const val LEGACY_DATABASE_ENTRY = DATABASE_NAME
     private const val METADATA_ENTRY = "metadata.properties"
+    private const val MEDIA_IMAGE_PREFIX = "media-images/"
     private const val FORMAT_VERSION = 1
     private const val MAX_DATABASE_BYTES = 256L * 1024L * 1024L
+    private const val MAX_MEDIA_IMAGE_BYTES = 32L * 1024L * 1024L
     private const val BACKUP_SCHEMA = "portable_backup"
 
     private val primaryKeyUnionTables = listOf(
@@ -95,6 +98,20 @@ object PortableBackupManager {
                                 input.copyTo(zip)
                             }
                             zip.closeEntry()
+
+                            LocalMediaImageStorage.directory(appContext)
+                                .listFiles()
+                                .orEmpty()
+                                .filter { file -> file.isFile }
+                                .forEach { file ->
+                                    zip.putNextEntry(
+                                        ZipEntry(MEDIA_IMAGE_PREFIX + file.name)
+                                    )
+                                    file.inputStream().buffered().use { input ->
+                                        input.copyTo(zip)
+                                    }
+                                    zip.closeEntry()
+                                }
                         }
                     }
                     ?: error("Could not open the selected backup destination.")
@@ -115,6 +132,10 @@ object PortableBackupManager {
                 ".db",
                 appContext.cacheDir
             )
+            val stagedImagesDirectory = File(
+                appContext.cacheDir,
+                "phils-osophy-restore-images-${System.nanoTime()}"
+            ).apply { mkdirs() }
             val metadata = Properties()
             var foundMetadata = false
             var foundDatabase = false
@@ -148,6 +169,27 @@ object PortableBackupManager {
                                             }
                                         foundDatabase = true
                                     }
+
+                                    isMediaImageEntry(entry.name) -> {
+                                        val fileName = entry.name
+                                            .removePrefix(MEDIA_IMAGE_PREFIX)
+                                        require(fileName.isNotBlank()) {
+                                            "Backup contains an invalid image entry."
+                                        }
+                                        val stagedImage = File(
+                                            stagedImagesDirectory,
+                                            fileName
+                                        )
+                                        stagedImage.outputStream()
+                                            .buffered()
+                                            .use { output ->
+                                                copyWithLimit(
+                                                    input = zip,
+                                                    output = output,
+                                                    limitBytes = MAX_MEDIA_IMAGE_BYTES
+                                                )
+                                            }
+                                    }
                                 }
                                 zip.closeEntry()
                             }
@@ -180,8 +222,10 @@ object PortableBackupManager {
 
                 validateDatabase(stagedDatabase)
                 mergeDatabase(appContext, stagedDatabase)
+                mergeMediaImages(appContext, stagedImagesDirectory)
             } finally {
                 stagedDatabase.delete()
+                stagedImagesDirectory.deleteRecursively()
             }
         }
     }
@@ -356,6 +400,33 @@ object PortableBackupManager {
     private fun isDatabaseEntry(entryName: String): Boolean =
         entryName == DATABASE_ENTRY ||
             entryName == LEGACY_DATABASE_ENTRY
+
+    private fun isMediaImageEntry(entryName: String): Boolean {
+        if (!entryName.startsWith(MEDIA_IMAGE_PREFIX)) {
+            return false
+        }
+        val fileName = entryName.removePrefix(MEDIA_IMAGE_PREFIX)
+        return fileName.isNotBlank() &&
+            '/' !in fileName &&
+            '\\' !in fileName &&
+            fileName != "." &&
+            fileName != ".."
+    }
+
+    private fun mergeMediaImages(
+        context: Context,
+        stagedImagesDirectory: File
+    ) {
+        val destinationDirectory = LocalMediaImageStorage.directory(context)
+        stagedImagesDirectory.listFiles().orEmpty()
+            .filter { file -> file.isFile }
+            .forEach { source ->
+                val destination = File(destinationDirectory, source.name)
+                if (!destination.exists()) {
+                    source.copyTo(destination)
+                }
+            }
+    }
 
     private fun quoteIdentifier(identifier: String): String =
         "`" + identifier.replace("`", "``") + "`"

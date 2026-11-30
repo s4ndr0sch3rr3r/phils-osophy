@@ -27,7 +27,9 @@ data class SavedSeriesEntity(
     @ColumnInfo(defaultValue = "0")
     val updatedAtEpochMillis: Long = addedAtEpochMillis,
     @ColumnInfo(defaultValue = "0")
-    val episodeRuntimeMinutes: Int = 0
+    val episodeRuntimeMinutes: Int = 0,
+    @ColumnInfo(defaultValue = "''")
+    val localImageFile: String = ""
 )
 
 enum class SeriesStatus {

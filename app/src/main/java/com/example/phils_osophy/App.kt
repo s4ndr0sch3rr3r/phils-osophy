@@ -311,7 +311,8 @@ fun App() {
                                     note = "",
                                     isFavorite = false,
                                     watchedAtEpochMillis = values.addedAtEpochMillis,
-                                    runtimeMinutes = values.length
+                                    runtimeMinutes = values.length,
+                                    localImageFile = values.localImageFile
                                 )
                             )
                         }
@@ -420,7 +421,8 @@ fun App() {
                                     addedAtEpochMillis = values.addedAtEpochMillis,
                                     status = SeriesStatus.TO_WATCH.name,
                                     isFavorite = false,
-                                    episodeRuntimeMinutes = values.length
+                                    episodeRuntimeMinutes = values.length,
+                                    localImageFile = values.localImageFile
                                 )
                             )
                         }
@@ -605,7 +607,8 @@ fun App() {
                             name,
                             hoursPlayedMinutes,
                             playerCount,
-                            isFinished ->
+                            isFinished,
+                            localImageFile ->
                         coroutineScope.launch {
                             savedGameDao.insert(
                                 SavedGameEntity(
@@ -617,7 +620,8 @@ fun App() {
                                         System.currentTimeMillis()
                                     } else {
                                         null
-                                    }
+                                    },
+                                    localImageFile = localImageFile
                                 )
                             )
                         }
@@ -635,6 +639,14 @@ fun App() {
                             savedGameDao.updateFavorite(
                                 gameId = gameId,
                                 isFavorite = isFavorite
+                            )
+                        }
+                    },
+                    onImageSelected = { gameId, localImageFile ->
+                        coroutineScope.launch {
+                            savedGameDao.updateImage(
+                                gameId = gameId,
+                                localImageFile = localImageFile
                             )
                         }
                     },
@@ -658,12 +670,13 @@ fun App() {
                     finishedRecipes = finishedRecipes,
                     toTryRecipes = toTryRecipes,
                     stoppedRecipes = stoppedRecipes,
-                    onAddRecipe = { title, status ->
+                    onAddRecipe = { title, status, localImageFile ->
                         coroutineScope.launch {
                             savedRecipeDao.insert(
                                 createSavedRecipeEntity(
                                     title = title,
-                                    status = status
+                                    status = status,
+                                    localImageFile = localImageFile
                                 )
                             )
                         }
@@ -706,6 +719,14 @@ fun App() {
                                 savedRecipeDao.updateStatus(
                                     recipeKey = selectedRecipe.key,
                                     status = status.name
+                                )
+                            }
+                        },
+                        onImageSelected = { localImageFile ->
+                            coroutineScope.launch {
+                                savedRecipeDao.updateImage(
+                                    recipeKey = selectedRecipe.key,
+                                    localImageFile = localImageFile
                                 )
                             }
                         },

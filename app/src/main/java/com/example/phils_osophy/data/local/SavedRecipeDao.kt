@@ -79,6 +79,13 @@ interface SavedRecipeDao {
         cookingSteps: String
     )
 
+    @Query(
+        "UPDATE saved_recipes SET localImageFile = :localImageFile, " +
+            "updatedAtEpochMillis = CAST(strftime('%s', 'now') AS INTEGER) * 1000 " +
+            "WHERE `key` = :recipeKey"
+    )
+    suspend fun updateImage(recipeKey: String, localImageFile: String)
+
     @Query("DELETE FROM saved_recipes WHERE `key` = :recipeKey")
     suspend fun deleteByKey(recipeKey: String)
 }

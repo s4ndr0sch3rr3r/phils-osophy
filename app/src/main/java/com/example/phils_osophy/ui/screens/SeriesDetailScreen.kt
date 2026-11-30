@@ -51,6 +51,7 @@ import androidx.compose.ui.unit.sp
 import coil3.compose.AsyncImage
 import coil3.request.ImageRequest
 import coil3.request.crossfade
+import com.example.phils_osophy.data.local.LocalMediaImageStorage
 import com.example.phils_osophy.data.local.PhilsOsophyDatabase
 import com.example.phils_osophy.data.local.SavedSeriesEntity
 import com.example.phils_osophy.data.local.SeriesCompletionTracker
@@ -191,12 +192,17 @@ fun SeriesDetailScreen(
     }
 
     val title = series.name
+    val localImage = LocalMediaImageStorage.resolve(
+        LocalContext.current,
+        series.localImageFile
+    )
     val imagePath = details?.backdropPath
         ?: details?.posterPath
         ?: series.posterPath
     val imageUrl = imagePath?.let { path ->
         "$TMDB_SERIES_BACKDROP_BASE_URL$path"
     }
+    val imageModel: Any? = localImage ?: imageUrl
     val heroMetadataLines = seriesHeroMetadataLines(
         details = details,
         series = series,
@@ -208,7 +214,7 @@ fun SeriesDetailScreen(
         SeriesHero(
             title = title,
             metadataLines = heroMetadataLines,
-            imageUrl = imageUrl,
+            imageUrl = imageModel,
             isFavorite = series.isFavorite,
             onBackClick = onBackClick,
             onFavoriteClick = onFavoriteClick,
@@ -336,7 +342,8 @@ fun SeriesDetailScreen(
                 description = series.overview,
                 releaseDate = series.firstAirDate,
                 length = series.episodeRuntimeMinutes,
-                addedAtEpochMillis = series.addedAtEpochMillis
+                addedAtEpochMillis = series.addedAtEpochMillis,
+                localImageFile = series.localImageFile
             ),
             dialogTitle = "Edit series information",
             confirmLabel = "Save",
@@ -348,7 +355,8 @@ fun SeriesDetailScreen(
                         overview = values.description,
                         firstAirDate = values.releaseDate,
                         episodeRuntimeMinutes = values.length,
-                        addedAtEpochMillis = values.addedAtEpochMillis
+                        addedAtEpochMillis = values.addedAtEpochMillis,
+                        localImageFile = values.localImageFile
                     )
                 }
                 showEditMetadataDialog = false
@@ -362,7 +370,7 @@ fun SeriesDetailScreen(
 private fun SeriesHero(
     title: String,
     metadataLines: List<String>,
-    imageUrl: String?,
+    imageUrl: Any?,
     isFavorite: Boolean,
     onBackClick: () -> Unit,
     onFavoriteClick: (Boolean) -> Unit,

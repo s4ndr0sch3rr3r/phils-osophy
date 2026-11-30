@@ -7,7 +7,7 @@ import androidx.room.RoomDatabase
 import androidx.room.migration.Migration
 import androidx.sqlite.db.SupportSQLiteDatabase
 
-const val PHILS_OSOPHY_DATABASE_VERSION = 18
+const val PHILS_OSOPHY_DATABASE_VERSION = 19
 
 @Database(
     entities = [
@@ -365,6 +365,23 @@ abstract class PhilsOsophyDatabase : RoomDatabase() {
             }
         }
 
+        private val migration18To19 = object : Migration(18, 19) {
+            override fun migrate(database: SupportSQLiteDatabase) {
+                listOf(
+                    "saved_movies",
+                    "saved_series",
+                    "saved_books",
+                    "saved_games",
+                    "saved_recipes"
+                ).forEach { tableName ->
+                    database.execSQL(
+                        "ALTER TABLE $tableName ADD COLUMN localImageFile " +
+                            "TEXT NOT NULL DEFAULT ''"
+                    )
+                }
+            }
+        }
+
         fun getInstance(context: Context): PhilsOsophyDatabase =
             instance ?: synchronized(this) {
                 instance ?: Room.databaseBuilder(
@@ -389,7 +406,8 @@ abstract class PhilsOsophyDatabase : RoomDatabase() {
                         migration14To15,
                         migration15To16,
                         migration16To17,
-                        migration17To18
+                        migration17To18,
+                        migration18To19
                     )
                     .build()
                     .also { database ->

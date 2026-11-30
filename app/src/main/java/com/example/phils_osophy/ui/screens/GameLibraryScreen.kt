@@ -66,6 +66,7 @@ import coil3.compose.AsyncImage
 import coil3.request.ImageRequest
 import coil3.request.crossfade
 import com.example.phils_osophy.BuildConfig
+import com.example.phils_osophy.data.local.LocalMediaImageStorage
 import com.example.phils_osophy.data.local.SavedGameEntity
 import com.example.phils_osophy.data.remote.RawgClient
 import com.example.phils_osophy.data.remote.RawgGameDetailsDto
@@ -114,10 +115,12 @@ fun GameLibraryScreen(
         name: String,
         hoursPlayedMinutes: Int,
         playerCount: Int,
-        isFinished: Boolean
+        isFinished: Boolean,
+        localImageFile: String
     ) -> Unit,
     onChangeRating: (gameId: Long, rating: Int) -> Unit,
     onFavoriteClick: (gameId: Long, isFavorite: Boolean) -> Unit,
+    onImageSelected: (gameId: Long, localImageFile: String) -> Unit,
     onBackClick: () -> Unit
 ) {
     var query by remember { mutableStateOf("") }
@@ -250,6 +253,9 @@ fun GameLibraryScreen(
                 },
                 onChangeRating = { rating ->
                     onChangeRating(selectedGame.id, rating)
+                },
+                onImageSelected = { localImageFile ->
+                    onImageSelected(selectedGame.id, localImageFile)
                 }
             )
         } else {
@@ -409,10 +415,14 @@ fun GameLibraryScreen(
                             items = visibleGames,
                             key = { game -> game.id }
                         ) { game ->
+                            val localImage = LocalMediaImageStorage.resolve(
+                                LocalContext.current,
+                                game.localImageFile
+                            )
                             GamePosterCard(
                                 game = game,
-                                imageUrl = rawgSummaries[game.id]
-                                    ?.backgroundImage,
+                                imageUrl = localImage
+                                    ?: rawgSummaries[game.id]?.backgroundImage,
                                 onClick = {
                                     selectedGameId = game.id
                                 },
@@ -482,12 +492,14 @@ fun GameLibraryScreen(
                     name,
                     hoursPlayedMinutes,
                     playerCount,
-                    isFinished ->
+                    isFinished,
+                    localImageFile ->
                 onAddGame(
                     name,
                     hoursPlayedMinutes,
                     playerCount,
-                    isFinished
+                    isFinished,
+                    localImageFile
                 )
                 pendingGameName = null
                 query = ""
@@ -558,7 +570,7 @@ private fun GameSearchResultCard(
 @Composable
 private fun GamePosterCard(
     game: SavedGameEntity,
-    imageUrl: String?,
+    imageUrl: Any?,
     onClick: () -> Unit,
     onFavoriteClick: () -> Unit
 ) {
@@ -575,7 +587,7 @@ private fun GamePosterCard(
                     .background(MaterialTheme.colorScheme.surfaceVariant),
                 contentAlignment = Alignment.Center
             ) {
-                if (!imageUrl.isNullOrBlank()) {
+                if (imageUrl != null) {
                     AsyncImage(
                         model = ImageRequest.Builder(LocalContext.current)
                             .data(imageUrl)
@@ -643,7 +655,8 @@ private fun GamePosterCard(
 private fun GameDetailContent(
     game: SavedGameEntity,
     onBackClick: () -> Unit,
-    onChangeRating: (Int) -> Unit
+    onChangeRating: (Int) -> Unit,
+    onImageSelected: (String) -> Unit
 ) {
     BackHandler(onBack = onBackClick)
 
@@ -702,6 +715,10 @@ private fun GameDetailContent(
     }
 
     val uriHandler = LocalUriHandler.current
+    val localImage = LocalMediaImageStorage.resolve(
+        LocalContext.current,
+        game.localImageFile
+    )
     val remoteTitle = rawgDetails
         ?.name
         ?.takeIf { name -> name.isNotBlank() }
@@ -749,9 +766,18 @@ private fun GameDetailContent(
         ) {
             item {
                 GameHero(
-                    imageUrl = rawgDetails?.backgroundImage,
+                    imageUrl = localImage ?: rawgDetails?.backgroundImage,
                     title = remoteTitle
                 )
+            }
+
+            if (game.localImageFile.isBlank()) {
+                item {
+                    LocalImagePickerField(
+                        currentImageFile = game.localImageFile,
+                        onImageSelected = onImageSelected
+                    )
+                }
             }
 
             item {
@@ -1023,7 +1049,7 @@ private fun GameDetailContent(
 
 @Composable
 private fun GameHero(
-    imageUrl: String?,
+    imageUrl: Any?,
     title: String
 ) {
     Box(
@@ -1036,7 +1062,7 @@ private fun GameHero(
             ),
         contentAlignment = Alignment.Center
     ) {
-        if (imageUrl.isNullOrBlank()) {
+        if (imageUrl == null) {
             Text(
                 text = title,
                 modifier = Modifier.padding(24.dp),
@@ -1094,7 +1120,8 @@ private fun AddGameDialog(
         name: String,
         hoursPlayedMinutes: Int,
         playerCount: Int,
-        isFinished: Boolean
+        isFinished: Boolean,
+        localImageFile: String
     ) -> Unit,
     onCancel: () -> Unit
 ) {
@@ -1109,6 +1136,9 @@ private fun AddGameDialog(
     }
     var isFinished by remember {
         mutableStateOf(false)
+    }
+    var localImageFile by remember {
+        mutableStateOf("")
     }
 
     val parsedHours = parseHours(hoursText)
@@ -1199,6 +1229,13 @@ private fun AddGameDialog(
                     )
                 }
 
+                LocalImagePickerField(
+                    currentImageFile = localImageFile,
+                    onImageSelected = { fileName ->
+                        localImageFile = fileName
+                    }
+                )
+
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically
@@ -1242,7 +1279,8 @@ private fun AddGameDialog(
                         name.trim(),
                         parsedHours ?: 0,
                         playerCount,
-                        isFinished
+                        isFinished,
+                        localImageFile
                     )
                 },
                 enabled = canAdd

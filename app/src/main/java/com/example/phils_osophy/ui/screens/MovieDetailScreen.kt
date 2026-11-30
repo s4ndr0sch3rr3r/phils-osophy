@@ -39,6 +39,7 @@ import androidx.compose.ui.unit.dp
 import coil3.compose.AsyncImage
 import coil3.request.ImageRequest
 import coil3.request.crossfade
+import com.example.phils_osophy.data.local.LocalMediaImageStorage
 import com.example.phils_osophy.data.local.PhilsOsophyDatabase
 import com.example.phils_osophy.data.local.SavedMovieEntity
 import com.example.phils_osophy.data.remote.MovieDetailsDto
@@ -102,12 +103,17 @@ fun MovieDetailScreen(
     val title = movie.title
     val overview = movie.overview
     val releaseDate = movie.releaseDate
+    val localImage = LocalMediaImageStorage.resolve(
+        LocalContext.current,
+        movie.localImageFile
+    )
     val imagePath = details?.backdropPath
         ?: details?.posterPath
         ?: movie.posterPath
     val imageUrl = imagePath?.let { path ->
         "$TMDB_BACKDROP_BASE_URL$path"
     }
+    val imageModel: Any? = localImage ?: imageUrl
     val detailLine = when {
         details != null || movie.runtimeMinutes > 0 -> {
             val runtime = formatRuntime(
@@ -138,12 +144,12 @@ fun MovieDetailScreen(
                 .fillMaxWidth()
                 .height(320.dp)
         ) {
-            if (imageUrl != null) {
+            if (imageModel != null) {
                 AsyncImage(
                     model = ImageRequest.Builder(
                         LocalContext.current
                     )
-                        .data(imageUrl)
+                        .data(imageModel)
                         .crossfade(true)
                         .build(),
                     contentDescription = "$title backdrop",
@@ -361,7 +367,8 @@ fun MovieDetailScreen(
                 description = movie.overview,
                 releaseDate = movie.releaseDate,
                 length = movie.runtimeMinutes,
-                addedAtEpochMillis = movie.addedAtEpochMillis
+                addedAtEpochMillis = movie.addedAtEpochMillis,
+                localImageFile = movie.localImageFile
             ),
             dialogTitle = "Edit movie information",
             confirmLabel = "Save",
@@ -376,7 +383,8 @@ fun MovieDetailScreen(
                             overview = values.description,
                             releaseDate = values.releaseDate,
                             runtimeMinutes = values.length,
-                            addedAtEpochMillis = values.addedAtEpochMillis
+                            addedAtEpochMillis = values.addedAtEpochMillis,
+                            localImageFile = values.localImageFile
                         )
                 }
                 showEditMetadataDialog = false
