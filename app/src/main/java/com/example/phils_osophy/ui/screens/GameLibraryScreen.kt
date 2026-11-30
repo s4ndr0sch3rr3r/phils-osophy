@@ -66,6 +66,7 @@ import coil3.compose.AsyncImage
 import coil3.request.ImageRequest
 import coil3.request.crossfade
 import com.example.phils_osophy.BuildConfig
+import com.example.phils_osophy.data.local.LocalMediaImageStorage
 import com.example.phils_osophy.data.local.SavedGameEntity
 import com.example.phils_osophy.data.remote.RawgClient
 import com.example.phils_osophy.data.remote.RawgGameDetailsDto
@@ -114,10 +115,12 @@ fun GameLibraryScreen(
         name: String,
         hoursPlayedMinutes: Int,
         playerCount: Int,
-        isFinished: Boolean
+        isFinished: Boolean,
+        localImageFile: String
     ) -> Unit,
     onChangeRating: (gameId: Long, rating: Int) -> Unit,
     onFavoriteClick: (gameId: Long, isFavorite: Boolean) -> Unit,
+    onImageSelected: (gameId: Long, localImageFile: String) -> Unit,
     onBackClick: () -> Unit
 ) {
     var query by remember { mutableStateOf("") }
