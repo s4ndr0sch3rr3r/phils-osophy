@@ -60,6 +60,7 @@ import coil3.compose.AsyncImage
 import coil3.request.ImageRequest
 import coil3.request.crossfade
 import com.example.phils_osophy.data.local.BookStatus
+import com.example.phils_osophy.data.local.LocalMediaImageStorage
 import com.example.phils_osophy.data.local.PhilsOsophyDatabase
 import com.example.phils_osophy.data.local.SavedBookEntity
 import com.example.phils_osophy.data.local.toSavedBookEntity
@@ -224,7 +225,8 @@ fun BooksMenuScreen(
                             description = values.description,
                             firstPublishYear = values.releaseDate.toIntOrNull(),
                             pageCount = values.length,
-                            addedAtEpochMillis = values.addedAtEpochMillis
+                            addedAtEpochMillis = values.addedAtEpochMillis,
+                            localImageFile = values.localImageFile
                         )
                     }
                 },
@@ -1159,11 +1161,27 @@ private fun BookDetailScreen(
                 contentPadding = PaddingValues(bottom = 24.dp)
             ) {
                 item {
-                    BookCover(
-                        coverId = book.coverId,
-                        title = book.title,
-                        modifier = Modifier.size(width = 180.dp, height = 270.dp)
+                    val localImage = LocalMediaImageStorage.resolve(
+                        LocalContext.current,
+                        book.localImageFile
                     )
+                    if (localImage != null) {
+                        AsyncImage(
+                            model = ImageRequest.Builder(LocalContext.current)
+                                .data(localImage)
+                                .crossfade(true)
+                                .build(),
+                            contentDescription = book.title,
+                            modifier = Modifier.size(width = 180.dp, height = 270.dp),
+                            contentScale = ContentScale.Crop
+                        )
+                    } else {
+                        BookCover(
+                            coverId = book.coverId,
+                            title = book.title,
+                            modifier = Modifier.size(width = 180.dp, height = 270.dp)
+                        )
+                    }
                 }
                 item {
                     Spacer(modifier = Modifier.height(20.dp))
@@ -1339,7 +1357,8 @@ private fun BookDetailScreen(
                 description = book.description,
                 releaseDate = book.firstPublishYear?.toString().orEmpty(),
                 length = book.pageCount,
-                addedAtEpochMillis = book.addedAtEpochMillis
+                addedAtEpochMillis = book.addedAtEpochMillis,
+                localImageFile = book.localImageFile
             ),
             dialogTitle = "Edit book information",
             confirmLabel = "Save",
