@@ -27,7 +27,8 @@ interface SavedMovieDao {
     @Query(
         "UPDATE saved_movies SET " +
             "title = :title, overview = :overview, releaseDate = :releaseDate, " +
-            "runtimeMinutes = :runtimeMinutes, addedAtEpochMillis = :addedAtEpochMillis, " +
+            "runtimeMinutes = :runtimeMinutes, localImageFile = :localImageFile, " +
+            "addedAtEpochMillis = :addedAtEpochMillis, " +
             "updatedAtEpochMillis = CAST(strftime('%s', 'now') AS INTEGER) * 1000 " +
             "WHERE id = :movieId"
     )
@@ -37,7 +38,8 @@ interface SavedMovieDao {
         overview: String,
         releaseDate: String,
         runtimeMinutes: Int,
-        addedAtEpochMillis: Long
+        addedAtEpochMillis: Long,
+        localImageFile: String
     )
 
     @Query(
