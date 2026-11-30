@@ -2,6 +2,7 @@ package com.example.phils_osophy
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -9,6 +10,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
+import com.example.phils_osophy.data.backup.PortableBackupManager
 import com.example.phils_osophy.data.local.PhilsOsophyDatabase
 import com.example.phils_osophy.data.local.RecipeStatus
 import com.example.phils_osophy.data.local.SavedGameEntity
@@ -65,6 +67,11 @@ fun App() {
     }
 
     val applicationContext = LocalContext.current.applicationContext
+
+    LaunchedEffect(applicationContext) {
+        PortableBackupManager.runDailyBackupIfDue(applicationContext)
+    }
+
     val database = remember(applicationContext) {
         PhilsOsophyDatabase.getInstance(applicationContext)
     }
