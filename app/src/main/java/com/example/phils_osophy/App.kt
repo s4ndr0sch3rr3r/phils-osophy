@@ -670,12 +670,13 @@ fun App() {
                     finishedRecipes = finishedRecipes,
                     toTryRecipes = toTryRecipes,
                     stoppedRecipes = stoppedRecipes,
-                    onAddRecipe = { title, status ->
+                    onAddRecipe = { title, status, localImageFile ->
                         coroutineScope.launch {
                             savedRecipeDao.insert(
                                 createSavedRecipeEntity(
                                     title = title,
-                                    status = status
+                                    status = status,
+                                    localImageFile = localImageFile
                                 )
                             )
                         }
@@ -718,6 +719,14 @@ fun App() {
                                 savedRecipeDao.updateStatus(
                                     recipeKey = selectedRecipe.key,
                                     status = status.name
+                                )
+                            }
+                        },
+                        onImageSelected = { localImageFile ->
+                            coroutineScope.launch {
+                                savedRecipeDao.updateImage(
+                                    recipeKey = selectedRecipe.key,
+                                    localImageFile = localImageFile
                                 )
                             }
                         },
