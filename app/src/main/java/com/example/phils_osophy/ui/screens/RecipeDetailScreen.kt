@@ -48,6 +48,7 @@ import androidx.compose.ui.unit.dp
 import coil3.compose.AsyncImage
 import coil3.request.ImageRequest
 import coil3.request.crossfade
+import com.example.phils_osophy.data.local.LocalMediaImageStorage
 import com.example.phils_osophy.data.local.RecipeStatus
 import com.example.phils_osophy.data.local.SavedRecipeEntity
 import com.example.phils_osophy.data.remote.MealDbClient
@@ -61,6 +62,7 @@ fun RecipeDetailScreen(
     onBackClick: () -> Unit,
     onFavoriteClick: (Boolean) -> Unit,
     onStatusChange: (RecipeStatus) -> Unit,
+    onImageSelected: (String) -> Unit,
     onSaveDetails: (
         difficulty: String,
         prepTimeMinutes: Int,
@@ -103,8 +105,17 @@ fun RecipeDetailScreen(
     val coroutineScope = rememberCoroutineScope()
     var imageUrl by remember(recipe.key) { mutableStateOf<String?>(null) }
     var isImageLoading by remember(recipe.key) { mutableStateOf(true) }
+    val localImage = LocalMediaImageStorage.resolve(
+        LocalContext.current,
+        recipe.localImageFile
+    )
 
-    LaunchedEffect(recipe.key, recipe.title) {
+    LaunchedEffect(recipe.key, recipe.title, recipe.localImageFile) {
+        if (localImage != null) {
+            isImageLoading = false
+            imageUrl = null
+            return@LaunchedEffect
+        }
         isImageLoading = true
         imageUrl = runCatching {
             MealDbClient.findClosestMeal(recipe.title)?.thumbnailUrl
@@ -119,15 +130,22 @@ fun RecipeDetailScreen(
             .navigationBarsPadding()
             .imePadding()
     ) {
+        if (recipe.localImageFile.isBlank() && localImage == null && imageUrl.isNullOrBlank() && !isImageLoading) {
+            LocalImagePickerField(
+                currentImageFile = recipe.localImageFile,
+                onImageSelected = onImageSelected,
+                modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)
+            )
+        }
         Box(
             modifier = Modifier
                 .fillMaxWidth()
                 .height(320.dp)
         ) {
-            if (!imageUrl.isNullOrBlank()) {
+            if (localImage != null || !imageUrl.isNullOrBlank()) {
                 AsyncImage(
                     model = ImageRequest.Builder(LocalContext.current)
-                        .data(imageUrl)
+                        .data(localImage ?: imageUrl)
                         .crossfade(true)
                         .build(),
                     contentDescription = "${recipe.title} image",
@@ -230,6 +248,15 @@ fun RecipeDetailScreen(
                     }
 
                     HorizontalDivider()
+
+                    if (recipe.localImageFile.isBlank()) {
+                        DropdownMenuItem(
+                            text = { Text("Add image") },
+                            onClick = {
+                                isMenuExpanded = false
+                            }
+                        )
+                    }
 
                     DropdownMenuItem(
                         text = {
