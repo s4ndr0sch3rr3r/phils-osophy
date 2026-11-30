@@ -13,6 +13,7 @@ import com.example.phils_osophy.data.local.PhilsOsophyDatabase
 import java.io.BufferedInputStream
 import java.io.BufferedOutputStream
 import java.io.File
+import java.time.LocalDate
 import java.util.Properties
 import java.util.zip.ZipEntry
 import java.util.zip.ZipInputStream
@@ -23,6 +24,7 @@ import kotlinx.coroutines.withContext
 object PortableBackupManager {
     const val MIME_TYPE = "application/zip"
     const val FILE_EXTENSION = ".philosophy-backup.zip"
+    const val DEFAULT_FILE_NAME = "phils-osophy-backup$FILE_EXTENSION"
 
     private const val DATABASE_NAME = "phils_osophy.db"
     private const val DATABASE_ENTRY = "database/$DATABASE_NAME"
@@ -33,6 +35,9 @@ object PortableBackupManager {
     private const val MAX_DATABASE_BYTES = 256L * 1024L * 1024L
     private const val MAX_MEDIA_IMAGE_BYTES = 32L * 1024L * 1024L
     private const val BACKUP_SCHEMA = "portable_backup"
+    private const val BACKUP_PREFERENCES = "portable_backup_preferences"
+    private const val DESTINATION_URI_KEY = "destination_uri"
+    private const val LAST_AUTOMATIC_BACKUP_DATE_KEY = "last_automatic_backup_date"
 
     private val primaryKeyUnionTables = listOf(
         "saved_movies",
@@ -41,6 +46,85 @@ object PortableBackupManager {
         "saved_recipes",
         "watched_episodes"
     )
+
+    fun configuredBackupUri(context: Context): Uri? =
+        context.applicationContext
+            .getSharedPreferences(BACKUP_PREFERENCES, Context.MODE_PRIVATE)
+            .getString(DESTINATION_URI_KEY, null)
+            ?.takeIf { value -> value.isNotBlank() }
+            ?.let(Uri::parse)
+
+    fun configureBackupDestination(
+        context: Context,
+        destination: Uri
+    ): Result<Unit> = runCatching {
+        val appContext = context.applicationContext
+        appContext.contentResolver.takePersistableUriPermission(
+            destination,
+            Intent.FLAG_GRANT_READ_URI_PERMISSION or
+                Intent.FLAG_GRANT_WRITE_URI_PERMISSION
+        )
+        appContext
+            .getSharedPreferences(BACKUP_PREFERENCES, Context.MODE_PRIVATE)
+            .edit()
+            .putString(DESTINATION_URI_KEY, destination.toString())
+            .apply()
+    }
+
+    suspend fun exportConfiguredBackup(
+        context: Context
+    ): Result<Unit> {
+        val destination = configuredBackupUri(context)
+            ?: return Result.failure(
+                IllegalStateException(
+                    "Choose the OneDrive backup file first."
+                )
+            )
+        return exportBackup(
+            context = context,
+            destination = destination
+        )
+    }
+
+    suspend fun runDailyBackupIfDue(
+        context: Context
+    ): Result<Boolean> {
+        val appContext = context.applicationContext
+        val destination = configuredBackupUri(appContext)
+            ?: return Result.success(false)
+        val preferences = appContext.getSharedPreferences(
+            BACKUP_PREFERENCES,
+            Context.MODE_PRIVATE
+        )
+        val today = LocalDate.now().toString()
+        if (
+            preferences.getString(
+                LAST_AUTOMATIC_BACKUP_DATE_KEY,
+                null
+            ) == today
+        ) {
+            return Result.success(false)
+        }
+
+        val result = exportBackup(
+            context = appContext,
+            destination = destination
+        )
+        if (result.isSuccess) {
+            preferences.edit()
+                .putString(
+                    LAST_AUTOMATIC_BACKUP_DATE_KEY,
+                    today
+                )
+                .apply()
+        }
+        return result.map { true }
+    }
+
+    fun lastAutomaticBackupDate(context: Context): String? =
+        context.applicationContext
+            .getSharedPreferences(BACKUP_PREFERENCES, Context.MODE_PRIVATE)
+            .getString(LAST_AUTOMATIC_BACKUP_DATE_KEY, null)
 
     suspend fun exportBackup(
         context: Context,
