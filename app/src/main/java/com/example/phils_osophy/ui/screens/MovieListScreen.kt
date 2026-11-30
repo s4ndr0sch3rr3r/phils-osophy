@@ -42,6 +42,7 @@ import androidx.compose.ui.unit.sp
 import coil3.compose.AsyncImage
 import coil3.request.ImageRequest
 import coil3.request.crossfade
+import com.example.phils_osophy.data.local.LocalMediaImageStorage
 import com.example.phils_osophy.data.local.SavedMovieEntity
 import com.example.phils_osophy.ui.components.FavoriteIcon
 import com.example.phils_osophy.ui.components.LibrarySortMenu
@@ -175,14 +176,19 @@ private fun MoviePosterTile(
     onClick: () -> Unit,
     onFavoriteClick: () -> Unit
 ) {
+    val localImage = LocalMediaImageStorage.resolve(
+        LocalContext.current,
+        movie.localImageFile
+    )
     val posterUrl = movie.posterPath
         ?.takeIf { path -> path.isNotBlank() }
         ?.let { path -> "$TMDB_POSTER_BASE_URL$path" }
+    val imageModel: Any? = localImage ?: posterUrl
 
-    var isLoaded by remember(posterUrl) {
+    var isLoaded by remember(imageModel) {
         mutableStateOf(false)
     }
-    var hasError by remember(posterUrl) {
+    var hasError by remember(imageModel) {
         mutableStateOf(false)
     }
     Column(modifier = Modifier.fillMaxWidth()) {
@@ -198,10 +204,10 @@ private fun MoviePosterTile(
                     .background(MaterialTheme.colorScheme.surfaceVariant),
                 contentAlignment = Alignment.Center
             ) {
-                if (posterUrl != null) {
+                if (imageModel != null) {
                     AsyncImage(
                         model = ImageRequest.Builder(LocalContext.current)
-                            .data(posterUrl)
+                            .data(imageModel)
                             .crossfade(true)
                             .build(),
                         contentDescription = "${movie.title} poster",
@@ -222,7 +228,7 @@ private fun MoviePosterTile(
                     )
                 }
 
-                if (posterUrl == null || !isLoaded || hasError) {
+                if (imageModel == null || !isLoaded || hasError) {
                     Box(
                         modifier = Modifier
                             .fillMaxSize()
