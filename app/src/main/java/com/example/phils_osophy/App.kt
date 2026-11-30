@@ -607,7 +607,8 @@ fun App() {
                             name,
                             hoursPlayedMinutes,
                             playerCount,
-                            isFinished ->
+                            isFinished,
+                            localImageFile ->
                         coroutineScope.launch {
                             savedGameDao.insert(
                                 SavedGameEntity(
@@ -619,7 +620,8 @@ fun App() {
                                         System.currentTimeMillis()
                                     } else {
                                         null
-                                    }
+                                    },
+                                    localImageFile = localImageFile
                                 )
                             )
                         }
@@ -637,6 +639,14 @@ fun App() {
                             savedGameDao.updateFavorite(
                                 gameId = gameId,
                                 isFavorite = isFavorite
+                            )
+                        }
+                    },
+                    onImageSelected = { gameId, localImageFile ->
+                        coroutineScope.launch {
+                            savedGameDao.updateImage(
+                                gameId = gameId,
+                                localImageFile = localImageFile
                             )
                         }
                     },
