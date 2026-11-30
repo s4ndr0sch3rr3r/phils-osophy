@@ -57,6 +57,7 @@ import androidx.compose.ui.unit.sp
 import coil3.compose.AsyncImage
 import coil3.request.ImageRequest
 import coil3.request.crossfade
+import com.example.phils_osophy.data.local.LocalMediaImageStorage
 import com.example.phils_osophy.data.local.SavedSeriesEntity
 import com.example.phils_osophy.data.local.SeriesCompletionTracker
 import com.example.phils_osophy.data.local.SeriesStatus
@@ -655,13 +656,18 @@ private fun LibrarySeriesPoster(
     onClick: () -> Unit,
     onFavoriteClick: () -> Unit
 ) {
+    val localImage = LocalMediaImageStorage.resolve(
+        LocalContext.current,
+        series.localImageFile
+    )
     val posterUrl = series.posterPath
         ?.takeIf { path -> path.isNotBlank() }
         ?.let { path -> "$TMDB_LIBRARY_POSTER_BASE_URL$path" }
-    var isLoading by remember(posterUrl) {
-        mutableStateOf(posterUrl != null)
+    val imageModel: Any? = localImage ?: posterUrl
+    var isLoading by remember(imageModel) {
+        mutableStateOf(imageModel != null)
     }
-    var hasError by remember(posterUrl) {
+    var hasError by remember(imageModel) {
         mutableStateOf(false)
     }
 
@@ -677,10 +683,10 @@ private fun LibrarySeriesPoster(
                     .background(MaterialTheme.colorScheme.surfaceVariant),
                 contentAlignment = Alignment.Center
             ) {
-                if (posterUrl != null) {
+                if (imageModel != null) {
                     AsyncImage(
                         model = ImageRequest.Builder(LocalContext.current)
-                            .data(posterUrl)
+                            .data(imageModel)
                             .crossfade(true)
                             .build(),
                         contentDescription = "${series.name} poster",
@@ -701,7 +707,7 @@ private fun LibrarySeriesPoster(
                     )
                 }
 
-                if (posterUrl == null || isLoading || hasError) {
+                if (imageModel == null || isLoading || hasError) {
                     Text(
                         text = series.name,
                         modifier = Modifier.padding(10.dp),
