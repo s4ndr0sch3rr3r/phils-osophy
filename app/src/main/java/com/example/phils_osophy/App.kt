@@ -311,7 +311,8 @@ fun App() {
                                     note = "",
                                     isFavorite = false,
                                     watchedAtEpochMillis = values.addedAtEpochMillis,
-                                    runtimeMinutes = values.length
+                                    runtimeMinutes = values.length,
+                                    localImageFile = values.localImageFile
                                 )
                             )
                         }
@@ -420,7 +421,8 @@ fun App() {
                                     addedAtEpochMillis = values.addedAtEpochMillis,
                                     status = SeriesStatus.TO_WATCH.name,
                                     isFavorite = false,
-                                    episodeRuntimeMinutes = values.length
+                                    episodeRuntimeMinutes = values.length,
+                                    localImageFile = values.localImageFile
                                 )
                             )
                         }
