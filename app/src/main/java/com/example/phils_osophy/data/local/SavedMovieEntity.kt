@@ -26,7 +26,9 @@ data class SavedMovieEntity(
     @ColumnInfo(defaultValue = "0")
     val updatedAtEpochMillis: Long = addedAtEpochMillis,
     @ColumnInfo(defaultValue = "0")
-    val runtimeMinutes: Int = 0
+    val runtimeMinutes: Int = 0,
+    @ColumnInfo(defaultValue = "''")
+    val localImageFile: String = ""
 )
 
 fun MovieDto.toSavedMovieEntity(
