@@ -127,6 +127,11 @@ fun ProfileScreen(
     var portableBackupMessage by remember { mutableStateOf<String?>(null) }
     var portableBackupFailed by remember { mutableStateOf(false) }
     var pendingRestoreUri by remember { mutableStateOf<Uri?>(null) }
+    var configuredBackupUri by remember(context) {
+        mutableStateOf(
+            PortableBackupManager.configuredBackupUri(context)
+        )
+    }
 
     val exportBackupPicker = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.CreateDocument(
@@ -136,18 +141,34 @@ fun ProfileScreen(
         if (uri != null) {
             coroutineScope.launch {
                 isPortableBackupBusy = true
-                portableBackupMessage = "Creating backup…"
+                portableBackupMessage = "Connecting backup file…"
                 portableBackupFailed = false
 
-                val result = PortableBackupManager.exportBackup(
-                    context = context,
-                    destination = uri
-                )
+                val configured = PortableBackupManager
+                    .configureBackupDestination(
+                        context = context,
+                        destination = uri
+                    )
+
+                if (configured.isFailure) {
+                    portableBackupFailed = true
+                    portableBackupMessage = configured.exceptionOrNull()
+                        ?.localizedMessage
+                        ?: "Could not keep access to the selected backup file."
+                    isPortableBackupBusy = false
+                    return@launch
+                }
+
+                configuredBackupUri = uri
+                portableBackupMessage = "Creating backup…"
+
+                val result = PortableBackupManager
+                    .exportConfiguredBackup(context)
 
                 portableBackupFailed = result.isFailure
                 portableBackupMessage = result.fold(
                     onSuccess = {
-                        "Backup saved. Keep this file somewhere safe."
+                        "Backup saved to the configured OneDrive file."
                     },
                     onFailure = { error ->
                         error.localizedMessage ?: "Backup failed."
@@ -419,13 +440,35 @@ fun ProfileScreen(
         item {
             PortableBackupCard(
                 isBusy = isPortableBackupBusy,
+                isConfigured = configuredBackupUri != null,
                 message = portableBackupMessage,
                 failed = portableBackupFailed,
                 onExport = {
-                    exportBackupPicker.launch(
-                        "phil-osophy-${LocalDate.now()}" +
-                            PortableBackupManager.FILE_EXTENSION
-                    )
+                    if (configuredBackupUri == null) {
+                        exportBackupPicker.launch(
+                            PortableBackupManager.DEFAULT_FILE_NAME
+                        )
+                    } else {
+                        coroutineScope.launch {
+                            isPortableBackupBusy = true
+                            portableBackupMessage = "Creating backup…"
+                            portableBackupFailed = false
+
+                            val result = PortableBackupManager
+                                .exportConfiguredBackup(context)
+
+                            portableBackupFailed = result.isFailure
+                            portableBackupMessage = result.fold(
+                                onSuccess = {
+                                    "Backup saved to the configured OneDrive file."
+                                },
+                                onFailure = { error ->
+                                    error.localizedMessage ?: "Backup failed."
+                                }
+                            )
+                            isPortableBackupBusy = false
+                        }
+                    }
                 },
                 onRestore = {
                     restoreBackupPicker.launch(
@@ -459,6 +502,7 @@ fun ProfileScreen(
 @Composable
 private fun PortableBackupCard(
     isBusy: Boolean,
+    isConfigured: Boolean,
     message: String?,
     failed: Boolean,
     onExport: () -> Unit,
@@ -479,9 +523,14 @@ private fun PortableBackupCard(
             Spacer(modifier = Modifier.height(6.dp))
 
             Text(
-                text = "Save your complete Phil's-osophy library to a file. " +
-                    "Keep it in Drive, Downloads, or another location and " +
-                    "restore it on a new phone without the old phone.",
+                text = if (isConfigured) {
+                    "Backups use one persistent OneDrive file. Manual backups and " +
+                        "the daily startup backup overwrite that same file."
+                } else {
+                    "Set up one backup file in OneDrive. The app keeps access to " +
+                        "that exact file, overwrites it for manual backups, and " +
+                        "updates it automatically once per day when the app starts."
+                },
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
@@ -493,7 +542,13 @@ private fun PortableBackupCard(
                 enabled = !isBusy,
                 modifier = Modifier.fillMaxWidth()
             ) {
-                Text("Export backup file")
+                Text(
+                    if (isConfigured) {
+                        "Back up now to OneDrive"
+                    } else {
+                        "Set up OneDrive backup"
+                    }
+                )
             }
 
             Spacer(modifier = Modifier.height(10.dp))
