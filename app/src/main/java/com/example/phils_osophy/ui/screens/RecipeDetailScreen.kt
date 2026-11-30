@@ -249,15 +249,6 @@ fun RecipeDetailScreen(
 
                     HorizontalDivider()
 
-                    if (recipe.localImageFile.isBlank()) {
-                        DropdownMenuItem(
-                            text = { Text("Add image") },
-                            onClick = {
-                                isMenuExpanded = false
-                            }
-                        )
-                    }
-
                     DropdownMenuItem(
                         text = {
                             Text(
