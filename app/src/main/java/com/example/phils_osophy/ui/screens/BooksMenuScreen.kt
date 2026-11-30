@@ -267,7 +267,8 @@ fun BooksMenuScreen(
                         readingProgressPercent = 0,
                         finishedAtEpochMillis = null,
                         description = values.description,
-                        pageCount = values.length
+                        pageCount = values.length,
+                        localImageFile = values.localImageFile
                     )
                 )
             }
