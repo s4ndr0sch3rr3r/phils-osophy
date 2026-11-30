@@ -31,7 +31,9 @@ data class SavedBookEntity(
     @ColumnInfo(defaultValue = "''")
     val description: String = "",
     @ColumnInfo(defaultValue = "0")
-    val pageCount: Int = 0
+    val pageCount: Int = 0,
+    @ColumnInfo(defaultValue = "''")
+    val localImageFile: String = ""
 )
 
 enum class BookStatus {
