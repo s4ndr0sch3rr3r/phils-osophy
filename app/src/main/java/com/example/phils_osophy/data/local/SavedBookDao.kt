@@ -50,7 +50,7 @@ interface SavedBookDao {
         "UPDATE saved_books SET " +
             "title = :title, authors = :authors, description = :description, " +
             "firstPublishYear = :firstPublishYear, pageCount = :pageCount, " +
-            "addedAtEpochMillis = :addedAtEpochMillis, " +
+            "localImageFile = :localImageFile, addedAtEpochMillis = :addedAtEpochMillis, " +
             "updatedAtEpochMillis = CAST(strftime('%s', 'now') AS INTEGER) * 1000 " +
             "WHERE `key` = :bookKey"
     )
@@ -61,7 +61,8 @@ interface SavedBookDao {
         description: String,
         firstPublishYear: Int?,
         pageCount: Int,
-        addedAtEpochMillis: Long
+        addedAtEpochMillis: Long,
+        localImageFile: String
     )
 
     @Query(
