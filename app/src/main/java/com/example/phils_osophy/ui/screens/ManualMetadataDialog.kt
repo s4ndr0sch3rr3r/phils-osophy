@@ -36,7 +36,8 @@ data class ManualMetadataValues(
     val description: String = "",
     val releaseDate: String = "",
     val length: Int = 0,
-    val addedAtEpochMillis: Long = System.currentTimeMillis()
+    val addedAtEpochMillis: Long = System.currentTimeMillis(),
+    val localImageFile: String = ""
 )
 
 @Composable
@@ -63,6 +64,9 @@ fun ManualMetadataDialog(
     }
     var addedDate by remember(initialValues) {
         mutableStateOf(formatManualAddedDate(initialValues.addedAtEpochMillis))
+    }
+    var localImageFile by remember(initialValues) {
+        mutableStateOf(initialValues.localImageFile)
     }
     var validationMessage by remember { mutableStateOf<String?>(null) }
 
@@ -140,6 +144,14 @@ fun ManualMetadataDialog(
                 )
 
                 Spacer(modifier = Modifier.height(10.dp))
+                LocalImagePickerField(
+                    currentImageFile = localImageFile,
+                    onImageSelected = { fileName ->
+                        localImageFile = fileName
+                    }
+                )
+
+                Spacer(modifier = Modifier.height(10.dp))
                 OutlinedTextField(
                     value = description,
                     onValueChange = { description = it },
@@ -198,7 +210,8 @@ fun ManualMetadataDialog(
                             description = description.trim(),
                             releaseDate = cleanReleaseDate,
                             length = length.toIntOrNull()?.coerceAtLeast(0) ?: 0,
-                            addedAtEpochMillis = addedAt
+                            addedAtEpochMillis = addedAt,
+                            localImageFile = localImageFile
                         )
                     )
                 }
