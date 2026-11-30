@@ -22,5 +22,7 @@ data class SavedGameEntity(
     val isFavorite: Boolean = false,
     val finishedAtEpochMillis: Long? = null,
     @ColumnInfo(defaultValue = "0")
-    val updatedAtEpochMillis: Long = addedAtEpochMillis
+    val updatedAtEpochMillis: Long = addedAtEpochMillis,
+    @ColumnInfo(defaultValue = "''")
+    val localImageFile: String = ""
 )
