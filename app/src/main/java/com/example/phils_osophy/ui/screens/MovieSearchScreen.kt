@@ -87,6 +87,7 @@ fun MovieSearchScreen(
     onAddManualMovie: (ManualMetadataValues) -> Unit,
     onMovieClick: (Int) -> Unit,
     onFavoriteClick: (movieId: Int, isFavorite: Boolean) -> Unit,
+    onNextWatchClick: (movieId: Int, isNextWatch: Boolean) -> Unit,
     onBackClick: () -> Unit
 ) {
     var query by remember { mutableStateOf("") }
@@ -100,6 +101,7 @@ fun MovieSearchScreen(
     var isLoading by remember { mutableStateOf(false) }
     var hasSearched by remember { mutableStateOf(false) }
     var showFavoritesOnly by remember { mutableStateOf(false) }
+    var showNextWatchOnly by remember { mutableStateOf(false) }
     var isSearchBarVisible by remember { mutableStateOf(true) }
     var showManualAddDialog by remember { mutableStateOf(false) }
     var errorMessage by remember {
@@ -113,9 +115,26 @@ fun MovieSearchScreen(
     val favoriteMovies = remember(savedMovies) {
         savedMovies.filter { movie -> movie.isFavorite }
     }
-    val visibleSavedMovies = sortMoviesForSearch(
-        when {
-            showFavoritesOnly && hasSearched -> {
+    val nextWatchMovies = remember(savedMovies) {
+        savedMovies
+            .filter { movie -> movie.isNextWatch }
+            .sortedByDescending { movie ->
+                movie.nextWatchAddedAtEpochMillis ?: Long.MIN_VALUE
+            }
+    }
+    val visibleSavedMovies = if (showNextWatchOnly) {
+        val filtered = if (hasSearched) {
+            nextWatchMovies.filter { movie ->
+                movie.title.contains(cleanQuery, ignoreCase = true)
+            }
+        } else {
+            nextWatchMovies
+        }
+        filtered
+    } else {
+        sortMoviesForSearch(
+            when {
+                showFavoritesOnly && hasSearched -> {
                 favoriteMovies.filter { movie ->
                     movie.title.contains(
                         other = cleanQuery,
@@ -124,12 +143,17 @@ fun MovieSearchScreen(
                 }
             }
 
-            showFavoritesOnly -> favoriteMovies
-            else -> savedMovies
-        },
-        sortKey
-    )
-    val localMovieResults = if (hasSearched && !showFavoritesOnly) {
+                showFavoritesOnly -> favoriteMovies
+                else -> savedMovies
+            },
+            sortKey
+        )
+    }
+    val localMovieResults = if (
+        hasSearched &&
+        !showFavoritesOnly &&
+        !showNextWatchOnly
+    ) {
         sortMoviesForSearch(
             savedMovies.filter { movie ->
                 movie.title.contains(
@@ -168,7 +192,7 @@ fun MovieSearchScreen(
         isLoading = false
     }
 
-    LaunchedEffect(query, showFavoritesOnly) {
+    LaunchedEffect(query, showFavoritesOnly, showNextWatchOnly) {
         val submittedQuery = query.trim()
 
         if (submittedQuery.isBlank()) {
@@ -180,7 +204,7 @@ fun MovieSearchScreen(
         errorMessage = null
         remoteMovies = emptyList()
 
-        if (showFavoritesOnly) {
+        if (showFavoritesOnly || showNextWatchOnly) {
             isLoading = false
             return@LaunchedEffect
         }
@@ -197,7 +221,11 @@ fun MovieSearchScreen(
             errorMessage = exception.localizedMessage
                 ?: "Movie search failed."
         } finally {
-            if (query.trim() == submittedQuery && !showFavoritesOnly) {
+            if (
+                query.trim() == submittedQuery &&
+                !showFavoritesOnly &&
+                !showNextWatchOnly
+            ) {
                 isLoading = false
             }
         }
@@ -225,7 +253,20 @@ fun MovieSearchScreen(
 
             TextButton(
                 onClick = {
+                    showNextWatchOnly = !showNextWatchOnly
+                    if (showNextWatchOnly) showFavoritesOnly = false
+                    query = ""
+                    isSearchBarVisible = true
+                    resetSearch()
+                }
+            ) {
+                Text(if (showNextWatchOnly) "✓ Next watch" else "Next watch")
+            }
+
+            TextButton(
+                onClick = {
                     showFavoritesOnly = !showFavoritesOnly
+                    if (showFavoritesOnly) showNextWatchOnly = false
                     query = ""
                     isSearchBarVisible = true
                     resetSearch()
@@ -263,10 +304,10 @@ fun MovieSearchScreen(
                     modifier = Modifier.fillMaxWidth(),
                     label = {
                         Text(
-                            if (showFavoritesOnly) {
-                                "Search within favorites"
-                            } else {
-                                "Search for a movie"
+                            when {
+                                showNextWatchOnly -> "Search within Next watch"
+                                showFavoritesOnly -> "Search within favorites"
+                                else -> "Search for a movie"
                             }
                         )
                     },
@@ -288,10 +329,10 @@ fun MovieSearchScreen(
             }
         }
 
-        if (showFavoritesOnly || !hasSearched) {
-            if (showFavoritesOnly) {
+        if (showFavoritesOnly || showNextWatchOnly || !hasSearched) {
+            if (showFavoritesOnly || showNextWatchOnly) {
                 Text(
-                    text = "My favorites",
+                    text = if (showNextWatchOnly) "Next watch" else "My favorites",
                     style = MaterialTheme.typography.titleLarge
                 )
 
@@ -303,6 +344,12 @@ fun MovieSearchScreen(
                 onMovieClick = onMovieClick,
                 onFavoriteClick = onFavoriteClick,
                 emptyMessage = when {
+                    showNextWatchOnly && hasSearched ->
+                        "No Next watch movies found."
+
+                    showNextWatchOnly ->
+                        "No movies in Next watch yet."
+
                     showFavoritesOnly && hasSearched ->
                         "No favorite movies found."
 

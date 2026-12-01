@@ -13,6 +13,7 @@ enum class AppScreen {
     Profile,
     GamesMenu,
     BooksMenu,
+    NotesMenu,
     RecipesMenu,
     RecipeDetail
 }

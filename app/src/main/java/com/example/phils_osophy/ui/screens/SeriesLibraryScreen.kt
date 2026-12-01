@@ -343,7 +343,18 @@ fun SeriesLibraryScreen(
             ) {
                 librarySectionItems(
                     title = "En cours",
-                    series = filtered(inProgressSeries),
+                    series = inProgressSeries
+                        .filter { savedSeries ->
+                            !showFavoritesOnly || savedSeries.isFavorite
+                        }
+                        .sortedWith(
+                            compareByDescending<SavedSeriesEntity> { savedSeries ->
+                                lastWatchedBySeries[savedSeries.id]
+                                    ?: savedSeries.updatedAtEpochMillis
+                            }.thenByDescending { savedSeries ->
+                                savedSeries.updatedAtEpochMillis
+                            }
+                        ),
                     isExpanded = expandedSeriesSections["En cours"] == true,
                     onToggleExpanded = {
                         expandedSeriesSections["En cours"] =

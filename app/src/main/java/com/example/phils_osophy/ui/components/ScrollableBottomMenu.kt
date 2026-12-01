@@ -34,8 +34,9 @@ enum class BottomCategory(val label: String) {
     Series("Series"),
     Movies("Movies"),
     Books("Books"),
+    Games("Games"),
     Recipes("Recipes"),
-    Games("Games")
+    Notes("Notes")
 }
 
 @Composable

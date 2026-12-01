@@ -61,6 +61,7 @@ fun MovieDetailScreen(
     onBackClick: () -> Unit,
     onFavoriteClick: (Boolean) -> Unit,
     onChangeRating: (Int) -> Unit,
+    onNextWatchClick: (Boolean) -> Unit,
     onRemoveMovieClick: () -> Unit
 ) {
     var details by remember(movie.id) {
@@ -233,6 +234,21 @@ fun MovieDetailScreen(
                         isMenuExpanded = false
                     }
                 ) {
+                    DropdownMenuItem(
+                        text = {
+                            Text(
+                                if (movie.isNextWatch) {
+                                    "Remove from Next watch"
+                                } else {
+                                    "Add to Next watch"
+                                }
+                            )
+                        },
+                        onClick = {
+                            isMenuExpanded = false
+                            onNextWatchClick(!movie.isNextWatch)
+                        }
+                    )
                     DropdownMenuItem(
                         text = { Text("Edit information") },
                         onClick = {
