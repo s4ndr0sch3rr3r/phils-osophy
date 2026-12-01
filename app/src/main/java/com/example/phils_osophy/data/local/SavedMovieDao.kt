@@ -75,6 +75,15 @@ interface SavedMovieDao {
         note: String
     )
 
+    @Query(
+        "UPDATE saved_movies SET isNextWatch = :isNextWatch, " +
+            "nextWatchAddedAtEpochMillis = CASE WHEN :isNextWatch = 1 THEN " +
+            "CAST(strftime('%s', 'now') AS INTEGER) * 1000 ELSE NULL END, " +
+            "updatedAtEpochMillis = CAST(strftime('%s', 'now') AS INTEGER) * 1000 " +
+            "WHERE id = :movieId"
+    )
+    suspend fun updateNextWatch(movieId: Int, isNextWatch: Boolean)
+
     @Query("DELETE FROM saved_movies WHERE id = :movieId")
     suspend fun deleteById(movieId: Int)
 }
