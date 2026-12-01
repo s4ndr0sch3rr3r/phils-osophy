@@ -28,7 +28,10 @@ data class SavedMovieEntity(
     @ColumnInfo(defaultValue = "0")
     val runtimeMinutes: Int = 0,
     @ColumnInfo(defaultValue = "''")
-    val localImageFile: String = ""
+    val localImageFile: String = "",
+    @ColumnInfo(defaultValue = "0")
+    val isNextWatch: Boolean = false,
+    val nextWatchAddedAtEpochMillis: Long? = null
 )
 
 fun MovieDto.toSavedMovieEntity(
