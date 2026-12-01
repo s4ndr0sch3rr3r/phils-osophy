@@ -11,6 +11,9 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
 import com.example.phils_osophy.data.backup.PortableBackupManager
+import com.example.phils_osophy.data.local.NoteEntity
+import com.example.phils_osophy.data.local.NoteFolderEntity
+import com.example.phils_osophy.data.local.NoteType
 import com.example.phils_osophy.data.local.PhilsOsophyDatabase
 import com.example.phils_osophy.data.local.RecipeStatus
 import com.example.phils_osophy.data.local.SavedGameEntity
@@ -34,12 +37,14 @@ import com.example.phils_osophy.ui.screens.MovieDetailScreen
 import com.example.phils_osophy.ui.screens.ManualMetadataValues
 import com.example.phils_osophy.ui.screens.MovieListScreen
 import com.example.phils_osophy.ui.screens.MovieSearchScreen
+import com.example.phils_osophy.ui.screens.NotesScreen
 import com.example.phils_osophy.ui.screens.ProfileScreen
 import com.example.phils_osophy.ui.screens.RecipeDetailScreen
 import com.example.phils_osophy.ui.screens.RecipeLibraryScreen
 import com.example.phils_osophy.ui.screens.SeriesDetailScreen
 import com.example.phils_osophy.ui.screens.SeriesLibraryScreen
 import com.example.phils_osophy.ui.screens.USER_RATING_MAX
+import java.util.UUID
 import kotlinx.coroutines.launch
 
 @Composable
@@ -93,6 +98,9 @@ fun App() {
     val savedRecipeDao = remember(database) {
         database.savedRecipeDao()
     }
+    val noteDao = remember(database) {
+        database.noteDao()
+    }
 
     val savedMoviesFlow = remember(savedMovieDao) {
         savedMovieDao.observeAll()
@@ -135,6 +143,16 @@ fun App() {
     val toTryRecipes by toTryRecipesFlow.collectAsState(
         initial = emptyList()
     )
+
+    val noteFoldersFlow = remember(noteDao) {
+        noteDao.observeFolders()
+    }
+    val noteFolders by noteFoldersFlow.collectAsState(initial = emptyList())
+
+    val notesFlow = remember(noteDao) {
+        noteDao.observeNotes()
+    }
+    val notes by notesFlow.collectAsState(initial = emptyList())
 
     val stoppedRecipesFlow = remember(savedRecipeDao) {
         savedRecipeDao.observeStopped()
@@ -276,6 +294,7 @@ fun App() {
             AppScreen.Profile,
             AppScreen.GamesMenu,
             AppScreen.BooksMenu,
+            AppScreen.NotesMenu,
             AppScreen.RecipesMenu -> openMovies()
 
             AppScreen.RecipeDetail -> openRecipes()
@@ -336,6 +355,11 @@ fun App() {
                             )
                         }
                     },
+                    onNextWatchClick = { movieId, isNextWatch ->
+                        coroutineScope.launch {
+                            savedMovieDao.updateNextWatch(movieId, isNextWatch)
+                        }
+                    },
                     onBackClick = ::openMovies
                 )
             }
@@ -382,6 +406,14 @@ fun App() {
                                 savedMovieDao.updateRating(
                                     movieId = selectedMovie.id,
                                     userRating = rating.coerceIn(0, USER_RATING_MAX)
+                                )
+                            }
+                        },
+                        onNextWatchClick = { isNextWatch ->
+                            coroutineScope.launch {
+                                savedMovieDao.updateNextWatch(
+                                    selectedMovie.id,
+                                    isNextWatch
                                 )
                             }
                         },
@@ -671,6 +703,61 @@ fun App() {
                 )
             }
 
+            AppScreen.NotesMenu -> {
+                NotesScreen(
+                    folders = noteFolders,
+                    notes = notes,
+                    onCreateFolder = { name ->
+                        coroutineScope.launch {
+                            val now = System.currentTimeMillis()
+                            noteDao.insertFolder(
+                                NoteFolderEntity(
+                                    key = UUID.randomUUID().toString(),
+                                    name = name,
+                                    createdAtEpochMillis = now
+                                )
+                            )
+                        }
+                    },
+                    onCreateNote = { folderKey, title, type ->
+                        coroutineScope.launch {
+                            val now = System.currentTimeMillis()
+                            noteDao.insertNote(
+                                NoteEntity(
+                                    key = UUID.randomUUID().toString(),
+                                    folderKey = folderKey,
+                                    title = title,
+                                    type = type.name,
+                                    createdAtEpochMillis = now
+                                )
+                            )
+                        }
+                    },
+                    onUpdateNote = { note, title, content, folderKey ->
+                        coroutineScope.launch {
+                            noteDao.updateNote(
+                                key = note.key,
+                                title = title,
+                                content = content,
+                                folderKey = folderKey
+                            )
+                        }
+                    },
+                    onDeleteNote = { note ->
+                        coroutineScope.launch {
+                            noteDao.deleteNote(note.key)
+                        }
+                    },
+                    onDeleteFolder = { folder ->
+                        coroutineScope.launch {
+                            noteDao.deleteNotesInFolder(folder.key)
+                            noteDao.deleteFolder(folder.key)
+                        }
+                    },
+                    onBackClick = ::openMovies
+                )
+            }
+
             AppScreen.RecipesMenu -> {
                 RecipeLibraryScreen(
                     inProgressRecipes = inProgressRecipes,
@@ -805,6 +892,7 @@ private fun AppScreen.toBottomCategory(): BottomCategory? = when (this) {
     AppScreen.Profile -> null
     AppScreen.GamesMenu -> BottomCategory.Games
     AppScreen.BooksMenu -> BottomCategory.Books
+    AppScreen.NotesMenu -> BottomCategory.Notes
     AppScreen.RecipesMenu,
     AppScreen.RecipeDetail -> BottomCategory.Recipes
 }
@@ -813,6 +901,7 @@ private fun BottomCategory.toAppScreen(): AppScreen = when (this) {
     BottomCategory.Series -> AppScreen.SeriesMenu
     BottomCategory.Movies -> AppScreen.MoviesMenu
     BottomCategory.Books -> AppScreen.BooksMenu
-    BottomCategory.Recipes -> AppScreen.RecipesMenu
     BottomCategory.Games -> AppScreen.GamesMenu
+    BottomCategory.Recipes -> AppScreen.RecipesMenu
+    BottomCategory.Notes -> AppScreen.NotesMenu
 }
