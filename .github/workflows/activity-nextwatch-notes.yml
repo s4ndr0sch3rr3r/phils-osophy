@@ -1,0 +1,59 @@
+name: Activity next-watch notes validation
+
+on:
+  pull_request:
+    branches: [main]
+    types: [opened, synchronize, reopened]
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    if: github.head_ref == 'agent/activity-nextwatch-notes'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.head_ref }}
+          fetch-depth: 0
+
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Verify feature wiring
+        run: |
+          grep -q 'PHILS_OSOPHY_DATABASE_VERSION = 20' app/src/main/java/com/example/phils_osophy/data/local/PhilsOsophyDatabase.kt
+          grep -q 'migration19To20' app/src/main/java/com/example/phils_osophy/data/local/PhilsOsophyDatabase.kt
+          grep -q 'isNextWatch' app/src/main/java/com/example/phils_osophy/data/local/SavedMovieEntity.kt
+          grep -q 'NotesMenu' app/src/main/java/com/example/phils_osophy/AppScreen.kt
+          grep -q 'Notes("Notes")' app/src/main/java/com/example/phils_osophy/ui/components/ScrollableBottomMenu.kt
+          grep -q 'lastWatchedBySeries' app/src/main/java/com/example/phils_osophy/ui/screens/SeriesLibraryScreen.kt
+          grep -q 'end = 78.dp' app/src/main/java/com/example/phils_osophy/ui/screens/GameLibraryScreen.kt
+
+      - name: Run unit tests and debug build
+        env:
+          TMDB_READ_TOKEN: test-token
+          RAWG_API_KEY: test-key
+          MEALDB_API_KEY: '1'
+        run: |
+          for attempt in 1 2 3; do
+            if bash gradlew :app:testDebugUnitTest :app:assembleDebug; then
+              exit 0
+            fi
+            echo "Gradle attempt $attempt failed; retrying..."
+            sleep 5
+          done
+          exit 1
+
+      - name: Remove validation workflow
+        if: success()
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          rm .github/workflows/activity-nextwatch-notes.yml
+          git add -A
+          git commit -m "Remove activity next-watch notes validator"
+          git push origin HEAD:${{ github.head_ref }}
