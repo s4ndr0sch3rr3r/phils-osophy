@@ -44,7 +44,9 @@ object PortableBackupManager {
         "saved_series",
         "saved_books",
         "saved_recipes",
-        "watched_episodes"
+        "watched_episodes",
+        "note_folders",
+        "notes"
     )
 
     fun configuredBackupUri(context: Context): Uri? =
