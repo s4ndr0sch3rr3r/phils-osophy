@@ -7,7 +7,7 @@ import androidx.room.RoomDatabase
 import androidx.room.migration.Migration
 import androidx.sqlite.db.SupportSQLiteDatabase
 
-const val PHILS_OSOPHY_DATABASE_VERSION = 19
+const val PHILS_OSOPHY_DATABASE_VERSION = 20
 
 @Database(
     entities = [
@@ -17,7 +17,9 @@ const val PHILS_OSOPHY_DATABASE_VERSION = 19
         SavedGameEntity::class,
         SavedBookEntity::class,
         SavedRecipeEntity::class,
-        ProfileStatsCacheEntity::class
+        ProfileStatsCacheEntity::class,
+        NoteFolderEntity::class,
+        NoteEntity::class
     ],
     version = PHILS_OSOPHY_DATABASE_VERSION,
     exportSchema = false
@@ -37,6 +39,8 @@ abstract class PhilsOsophyDatabase : RoomDatabase() {
     abstract fun savedRecipeDao(): SavedRecipeDao
 
     abstract fun profileStatsCacheDao(): ProfileStatsCacheDao
+
+    abstract fun noteDao(): NoteDao
 
     companion object {
         @Volatile
@@ -382,6 +386,37 @@ abstract class PhilsOsophyDatabase : RoomDatabase() {
             }
         }
 
+        private val migration19To20 = object : Migration(19, 20) {
+            override fun migrate(database: SupportSQLiteDatabase) {
+                database.execSQL(
+                    "ALTER TABLE saved_movies ADD COLUMN isNextWatch " +
+                        "INTEGER NOT NULL DEFAULT 0"
+                )
+                database.execSQL(
+                    "ALTER TABLE saved_movies ADD COLUMN nextWatchAddedAtEpochMillis INTEGER"
+                )
+                database.execSQL(
+                    "CREATE TABLE IF NOT EXISTS note_folders (" +
+                        "`key` TEXT NOT NULL, " +
+                        "name TEXT NOT NULL, " +
+                        "createdAtEpochMillis INTEGER NOT NULL DEFAULT 0, " +
+                        "updatedAtEpochMillis INTEGER NOT NULL DEFAULT 0, " +
+                        "PRIMARY KEY(`key`))"
+                )
+                database.execSQL(
+                    "CREATE TABLE IF NOT EXISTS notes (" +
+                        "`key` TEXT NOT NULL, " +
+                        "folderKey TEXT, " +
+                        "title TEXT NOT NULL, " +
+                        "type TEXT NOT NULL, " +
+                        "content TEXT NOT NULL DEFAULT '', " +
+                        "createdAtEpochMillis INTEGER NOT NULL DEFAULT 0, " +
+                        "updatedAtEpochMillis INTEGER NOT NULL DEFAULT 0, " +
+                        "PRIMARY KEY(`key`))"
+                )
+            }
+        }
+
         fun getInstance(context: Context): PhilsOsophyDatabase =
             instance ?: synchronized(this) {
                 instance ?: Room.databaseBuilder(
@@ -407,7 +442,8 @@ abstract class PhilsOsophyDatabase : RoomDatabase() {
                         migration15To16,
                         migration16To17,
                         migration17To18,
-                        migration18To19
+                        migration18To19,
+                        migration19To20
                     )
                     .build()
                     .also { database ->
